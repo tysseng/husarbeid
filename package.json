@@ -1,0 +1,11 @@
+{
+  "name": "husarbeid",
+  "private": true,
+  "workspaces": [
+    "frontend",
+    "backend/functions"
+  ],
+  "scripts": {
+    "build": "npm run build --workspace frontend && npm run build --workspace backend/functions"
+  }
+}

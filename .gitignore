@@ -1,0 +1,10 @@
+node_modules
+.idea
+frontend/dist
+backend/functions/lib
+.env
+.env.local
+backend/functions/.env
+backend/.runtimeconfig.json
+backend/.firebase
+.DS_Store
