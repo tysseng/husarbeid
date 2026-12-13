@@ -3,11 +3,13 @@ import {
   ArrowDownLeft,
   ArrowUpRight,
   BadgeCheck,
+  Bell,
   CalendarDays,
   Check,
   CheckCircle2,
   ChevronDown,
   CircleDollarSign,
+  Camera,
   ClipboardList,
   Cloud,
   Coins,
@@ -15,6 +17,7 @@ import {
   LogIn,
   LogOut,
   Palette,
+  Pencil,
   Plus,
   Settings2,
   Sparkles,
@@ -24,8 +27,9 @@ import {
   X,
 } from "lucide-react";
 import type { User } from "firebase/auth";
-import { cloudEnabled, generateChoreImage, loadFamily, saveFamily, signInParent, signOutParent, watchUser } from "./cloud";
+import { cloudEnabled, createChildAccount, generateChoreImage, loadFamily, saveFamily, signInParent, signOutParent, uploadCompletionImage, watchUser } from "./cloud";
 import { initialState } from "./seed";
+import { formatChoreDate, getRecurrenceWindow, isChoreAvailable, recurrenceLabel } from "./choreSchedule";
 import type { Chore, FamilyState, Routine, ThemeName } from "./types";
 import { Avatar, Button, Card, EmptyState, Modal } from "./ui";
 
@@ -58,6 +62,22 @@ type Role = "child" | "parent";
 type Dialog = "chore" | "routine" | "child" | "theme" | null;
 type ChoreForm = Omit<Chore, "id">;
 
+function emptyChoreForm(): ChoreForm {
+  return {
+    title: "",
+    description: "",
+    price: 10,
+    repeatable: false,
+    dueDate: "",
+    dueWeekday: weekdayToday(),
+    onlyOnDueDay: false,
+    icon: "✨",
+    requiresPhoto: false,
+    assignedChildIds: [],
+    schedule: "daily",
+  };
+}
+
 function readSavedState(): FamilyState {
   try {
     const stored = localStorage.getItem(storageKey);
@@ -84,6 +104,35 @@ function weekdayToday() {
   return new Date().getDay() || 7;
 }
 
+async function enableNotifications() {
+  if (!("Notification" in window)) throw new Error("Pushvarsler støttes ikke i denne nettleseren.");
+  const permission = await Notification.requestPermission();
+  if (permission !== "granted") throw new Error("Varsler ble ikke tillatt.");
+  new Notification("Husvenn", { body: "Pushvarsler er slått på." });
+}
+
+async function resizeImage(file: File, maxSize = 1280): Promise<string> {
+  const bitmap = await createImageBitmap(file);
+  const scale = Math.min(1, maxSize / Math.max(bitmap.width, bitmap.height));
+  const canvas = document.createElement("canvas");
+  canvas.width = Math.round(bitmap.width * scale);
+  canvas.height = Math.round(bitmap.height * scale);
+  const context = canvas.getContext("2d");
+  if (!context) throw new Error("Bildet kunne ikke behandles.");
+  context.drawImage(bitmap, 0, 0, canvas.width, canvas.height);
+  return canvas.toBlob
+    ? await new Promise<string>((resolve, reject) => {
+      canvas.toBlob((blob) => {
+        if (!blob) return reject(new Error("Bildet kunne ikke skaleres."));
+        const reader = new FileReader();
+        reader.onload = () => resolve(String(reader.result));
+        reader.onerror = () => reject(new Error("Bildet kunne ikke leses."));
+        reader.readAsDataURL(blob);
+      }, "image/jpeg", 0.82);
+    })
+    : canvas.toDataURL("image/jpeg", 0.82);
+}
+
 function App() {
   const [family, setFamily] = useState<FamilyState>(readSavedState);
   const [role, setRole] = useState<Role>("child");
@@ -91,18 +140,15 @@ function App() {
   const [childId, setChildId] = useState(family.children[0]?.id ?? "");
   const [dialog, setDialog] = useState<Dialog>(null);
   const [user, setUser] = useState<User | null>(null);
+  const [selectedDate, setSelectedDate] = useState(dateKey());
   const [cloudReady, setCloudReady] = useState(false);
   const [notice, setNotice] = useState("");
-  const [choreForm, setChoreForm] = useState<ChoreForm>({
-    title: "",
-    description: "",
-    price: 10,
-    repeatable: false,
-    dueDate: "",
-    icon: "✨",
-  });
+  const [choreForm, setChoreForm] = useState<ChoreForm>(emptyChoreForm);
+  const [editingChoreId, setEditingChoreId] = useState<string | null>(null);
   const [routineTitle, setRoutineTitle] = useState("");
   const [childName, setChildName] = useState("");
+  const [childEmail, setChildEmail] = useState("");
+  const [childPassword, setChildPassword] = useState("");
   const saveTimer = useRef<number | undefined>(undefined);
 
   const selectedChild = family.children.find((child) => child.id === childId) ?? family.children[0];
@@ -112,7 +158,11 @@ function App() {
   );
   const completedRoutineIds = new Set(todayChecks.map((check) => check.routineId));
   const periodCompletions = useMemo(
-    () => family.completions.filter((item) => item.completedAt >= family.periodStartedAt),
+    () => family.completions.filter((item) =>
+      item.completedAt >= family.periodStartedAt
+      && item.status !== "rejected"
+      && item.status !== "pending",
+    ),
     [family.completions, family.periodStartedAt],
   );
   const childEarned = selectedChild
@@ -160,6 +210,17 @@ function App() {
   }, [family, user, cloudReady]);
 
   useEffect(() => {
+    const timer = window.setInterval(() => {
+      const now = new Date();
+      if (now.getHours() !== 19 || now.getMinutes() !== 0) return;
+      if (!("Notification" in window) || Notification.permission !== "granted") return;
+      const selected = family.children.find((entry) => entry.id === childId);
+      if (selected) new Notification("Husvenn", { body: `Det er 19:00 – husk dagens oppgaver, ${selected.name}.` });
+    }, 60_000);
+    return () => window.clearInterval(timer);
+  }, [family.children, childId]);
+
+  useEffect(() => {
     if (!notice) return;
     const timer = window.setTimeout(() => setNotice(""), 3800);
     return () => window.clearTimeout(timer);
@@ -173,19 +234,24 @@ function App() {
     setNotice(message);
   }
 
-  function completeChore(chore: Chore) {
+  function completeChore(chore: Chore, photoUrl?: string) {
     if (!selectedChild) return;
-    const alreadyDone = periodCompletions.some(
-      (item) => item.childId === selectedChild.id && item.choreId === chore.id,
-    );
-    if (!chore.repeatable && alreadyDone) {
-      notify("Denne oppgaven er allerede gjort i perioden.");
+    if (!isChoreAvailable(chore, selectedChild.id, family.completions, dateKey(), family.periodStartedAt)) {
+      notify(chore.onlyOnDueDay ? "Denne oppgaven kan bare gjøres på fristdagen." : "Denne oppgaven er allerede gjort i denne perioden.");
       return;
     }
     updateFamily((current) => ({
       ...current,
       completions: [
-        { id: crypto.randomUUID(), childId: selectedChild.id, choreId: chore.id, completedAt: new Date().toISOString(), paid: false },
+        {
+          id: crypto.randomUUID(),
+          childId: selectedChild.id,
+          choreId: chore.id,
+          completedAt: new Date().toISOString(),
+          paid: false,
+          status: "pending",
+          ...(photoUrl ? { photoUrl } : {}),
+        },
         ...current.completions,
       ],
     }));
@@ -214,22 +280,47 @@ function App() {
     if (existingIndex < 0) notify("En liten ting til i boks! 🌱");
   }
 
-  function addChore(event: React.FormEvent<HTMLFormElement>) {
+  function openNewChore() {
+    setChoreForm(emptyChoreForm());
+    setEditingChoreId(null);
+    setDialog("chore");
+  }
+
+  function openEditChore(chore: Chore) {
+    const { id, ...form } = chore;
+    setChoreForm(form);
+    setEditingChoreId(id);
+    setDialog("chore");
+  }
+
+  function saveChore(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (!choreForm.title.trim()) return;
-    const newChore: Chore = { ...choreForm, id: crypto.randomUUID(), title: choreForm.title.trim() };
+    const choreId = editingChoreId ?? crypto.randomUUID();
+    const savedChore: Chore = {
+      ...choreForm,
+      id: choreId,
+      title: choreForm.title.trim(),
+      ...(choreForm.repeatEveryWeeks
+        ? { recurrenceStartDate: choreForm.recurrenceStartDate ?? dateKey() }
+        : { dueWeekday: undefined, onlyOnDueDay: false, recurrenceStartDate: undefined }),
+    };
     updateFamily((current) => ({
       ...current,
-      chores: [...current.chores, newChore],
+      chores: editingChoreId
+        ? current.chores.map((chore) => chore.id === editingChoreId ? savedChore : chore)
+        : [...current.chores, savedChore],
     }));
-    setChoreForm({ title: "", description: "", price: 10, repeatable: false, dueDate: "", icon: "✨" });
+    const wasEditing = Boolean(editingChoreId);
+    setChoreForm(emptyChoreForm());
+    setEditingChoreId(null);
     setDialog(null);
-    notify("Oppgaven er lagt til.");
-    if (user) {
-      void generateChoreImage(newChore.title, newChore.description)
+    notify(wasEditing ? "Oppgaven er oppdatert." : "Oppgaven er lagt til.");
+    if (user && !wasEditing) {
+      void generateChoreImage(savedChore.title, savedChore.description)
         .then((aiImageUrl) => updateFamily((current) => ({
           ...current,
-          chores: current.chores.map((chore) => chore.id === newChore.id ? { ...chore, aiImageUrl } : chore),
+          chores: current.chores.map((chore) => chore.id === savedChore.id ? { ...chore, aiImageUrl } : chore),
         })))
         .catch((error: unknown) => notify(error instanceof Error ? `Oppgaven er lagret, men bildet kunne ikke lages: ${error.message}` : "Oppgaven er lagret, men bildet kunne ikke lages."));
     }
@@ -250,15 +341,28 @@ function App() {
   function addChild(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (!childName.trim()) return;
+    const email = childEmail.trim();
     const child = {
       id: crypto.randomUUID(),
       name: childName.trim(),
       color: ["#e8a180", "#82a9a0", "#a38aba", "#e1bc68"][family.children.length % 4],
       emoji: ["🌼", "🦊", "🐻", "🐸"][family.children.length % 4],
+      role: "child" as const,
+      ...(email ? { email } : {}),
     };
+    if (user && email && childPassword) {
+      void createChildAccount(child.name, email, childPassword)
+        .then(({ uid }) => updateFamily((current) => ({
+          ...current,
+          children: current.children.map((item) => item.id === child.id ? { ...item, authUid: uid } : item),
+        })))
+        .catch((error: unknown) => notify(error instanceof Error ? error.message : "Barnet ble lagt til, men Firebase-kontoen kunne ikke opprettes."));
+    }
     updateFamily((current) => ({ ...current, children: [...current.children, child] }));
     setChildId(child.id);
     setChildName("");
+    setChildEmail("");
+    setChildPassword("");
     setDialog(null);
     notify(`${child.name} er lagt til i familien.`);
   }
@@ -285,11 +389,24 @@ function App() {
       ),
     }));
     notify(`Oppgavene til ${child.name} er markert som utbetalt.`);
+    if ("Notification" in window && Notification.permission === "granted") {
+      new Notification("Husvenn", { body: `Foreldrene har lukket et oppgjør for ${child.name}.` });
+    }
   }
 
   function restartPeriod() {
     updateFamily((current) => ({ ...current, periodStartedAt: new Date().toISOString() }));
     notify("En ny opptjeningsperiode har startet.");
+  }
+
+  function setCompletionStatus(completionId: string, status: "approved" | "rejected") {
+    updateFamily((current) => ({
+      ...current,
+      completions: current.completions.map((item) =>
+        item.id === completionId ? { ...item, status } : item,
+      ),
+    }));
+    notify(status === "approved" ? "Oppgaven er godkjent." : "Oppgaven er flyttet til avvist-listen.");
   }
 
   function switchRole(nextRole: Role) {
@@ -312,6 +429,9 @@ function App() {
           <span>husvenn<span className="brand-period">.</span></span>
         </div>
         <div className="topbar-actions">
+          <button className="sync-chip" title="Slå på pushvarsler" onClick={() => void enableNotifications().catch((error: unknown) => notify(error instanceof Error ? error.message : "Kunne ikke slå på varsler."))}>
+            <Bell size={15} /><span>Varsler</span>
+          </button>
           {cloudEnabled ? (
             user ? (
               <button className="sync-chip" onClick={() => void signOutParent()} title="Logg ut">
@@ -341,6 +461,8 @@ function App() {
             todayRoutines={todayRoutines}
             doneRoutineIds={completedRoutineIds}
             periodCompletions={periodCompletions}
+            selectedDate={selectedDate}
+            onSelectedDateChange={setSelectedDate}
             onSelectChild={setChildId}
             onComplete={completeChore}
             onToggleRoutine={toggleRoutine}
@@ -352,13 +474,15 @@ function App() {
             todayRoutines={todayRoutines}
             periodCompletions={periodCompletions}
             onSelectChild={setChildId}
-            onAddChore={() => setDialog("chore")}
+            onAddChore={openNewChore}
+            onEditChore={openEditChore}
             onAddRoutine={() => setDialog("routine")}
             onAddChild={() => setDialog("child")}
             onRemoveRoutine={removeRoutine}
             onMarkPaid={markPaid}
             onRestartPeriod={restartPeriod}
             onChangeTheme={() => setDialog("theme")}
+            onSetCompletionStatus={setCompletionStatus}
           />
         )}
       </main>
@@ -376,16 +500,49 @@ function App() {
       </nav>
 
       {dialog === "chore" && (
-        <Modal title="Ny oppgave" onClose={() => setDialog(null)}>
-          <form className="form-stack" onSubmit={addChore}>
+        <Modal title={editingChoreId ? "Rediger oppgave" : "Ny oppgave"} onClose={() => setDialog(null)}>
+          <form className="form-stack" onSubmit={saveChore}>
             <label>Hva skal gjøres?<input required autoFocus value={choreForm.title} onChange={(event) => setChoreForm({ ...choreForm, title: event.target.value })} placeholder="F.eks. Vanne plantene" /></label>
             <label>En liten beskrivelse <span className="optional">(valgfritt)</span><input value={choreForm.description} onChange={(event) => setChoreForm({ ...choreForm, description: event.target.value })} placeholder="Slik vet barna hva de skal gjøre" /></label>
             <div className="form-row">
               <label>Belønning (kr)<input type="number" min="0" step="1" value={choreForm.price} onChange={(event) => setChoreForm({ ...choreForm, price: Number(event.target.value) })} /></label>
-              <label>Frist <span className="optional">(valgfritt)</span><input type="date" value={choreForm.dueDate} onChange={(event) => setChoreForm({ ...choreForm, dueDate: event.target.value })} /></label>
+              {!choreForm.repeatEveryWeeks && <label>Frist <span className="optional">(valgfritt)</span><input type="date" value={choreForm.dueDate} onChange={(event) => setChoreForm({ ...choreForm, dueDate: event.target.value })} /></label>}
             </div>
-            <label className="toggle-row"><input type="checkbox" checked={choreForm.repeatable} onChange={(event) => setChoreForm({ ...choreForm, repeatable: event.target.checked })} /><span>Kan gjøres flere ganger <small>F.eks. tømme søppel</small></span></label>
-            <Button type="submit" className="full-button"><Plus size={18} /> Legg til oppgave</Button>
+            <label className="toggle-row"><input type="checkbox" checked={Boolean(choreForm.repeatEveryWeeks)} onChange={(event) => setChoreForm({ ...choreForm, repeatEveryWeeks: event.target.checked ? 1 : undefined, dueDate: "" })} /><span>Repeterende oppgave<small>Velg hvor ofte oppgaven skal komme tilbake</small></span></label>
+            {choreForm.repeatEveryWeeks && (
+              <>
+                <div className="form-row">
+                  <label>Periodisitet<select value={choreForm.repeatEveryWeeks} onChange={(event) => setChoreForm({ ...choreForm, repeatEveryWeeks: Number(event.target.value) })}><option value={1}>Hver uke</option><option value={2}>Annenhver uke</option><option value={4}>Hver 4. uke</option></select></label>
+                  <label>Fristdag<select value={choreForm.dueWeekday} onChange={(event) => setChoreForm({ ...choreForm, dueWeekday: Number(event.target.value) })}>{weekdays.map((day) => <option key={day.id} value={day.id}>{day.name}</option>)}</select></label>
+                </div>
+                <label className="toggle-row"><input type="checkbox" checked={Boolean(choreForm.onlyOnDueDay)} onChange={(event) => setChoreForm({ ...choreForm, onlyOnDueDay: event.target.checked })} /><span>Kan bare gjøres på fristdagen<small>Skjul oppgaven de andre dagene</small></span></label>
+              </>
+            )}
+            <label className="toggle-row"><input type="checkbox" checked={choreForm.repeatable} onChange={(event) => setChoreForm({ ...choreForm, repeatable: event.target.checked })} /><span>Kan gjøres flere ganger i perioden<small>F.eks. tømme søppel flere ganger før neste frist</small></span></label>
+            <label className="toggle-row"><input type="checkbox" checked={Boolean(choreForm.requiresPhoto)} onChange={(event) => setChoreForm({ ...choreForm, requiresPhoto: event.target.checked })} /><span>Bildedokumentasjon kreves<small>Barnet må legge ved et bilde ved utføring</small></span></label>
+            <label>Oppgavetype
+              <select value={choreForm.schedule ?? "daily"} onChange={(event) => setChoreForm({ ...choreForm, schedule: event.target.value as "daily" | "always" })}>
+                <option value="daily">Dagens oppgaver</option>
+                <option value="always">Oppgaver som alltid kan gjøres</option>
+              </select>
+            </label>
+            <fieldset className="child-access">
+              <legend>Dette barnet/barna har tilgang</legend>
+              {family.children.map((child) => (
+                <label className="access-option" key={child.id}>
+                  <input type="checkbox" checked={!choreForm.assignedChildIds?.length || choreForm.assignedChildIds.includes(child.id)} onChange={(event) => {
+                    const current = choreForm.assignedChildIds?.length ? [...choreForm.assignedChildIds] : family.children.map((item) => item.id);
+                    const next = event.target.checked ? [...new Set([...current, child.id])] : current.filter((id) => id !== child.id);
+                    setChoreForm({ ...choreForm, assignedChildIds: next.length === family.children.length ? [] : next });
+                  }} />
+                  <span>{child.name}</span>
+                </label>
+              ))}
+            </fieldset>
+            <Button type="submit" className="full-button">
+              {editingChoreId ? <Pencil size={17} /> : <Plus size={18} />}
+              {editingChoreId ? "Lagre endringer" : "Legg til oppgave"}
+            </Button>
           </form>
         </Modal>
       )}
@@ -402,6 +559,12 @@ function App() {
         <Modal title="Legg til barn" onClose={() => setDialog(null)}>
           <form className="form-stack" onSubmit={addChild}>
             <label>Barnets navn<input required autoFocus value={childName} onChange={(event) => setChildName(event.target.value)} placeholder="F.eks. Nora" /></label>
+            {cloudEnabled && user && (
+              <>
+                <label>E-post til barnets Firebase-konto <span className="optional">(valgfritt)</span><input type="email" value={childEmail} onChange={(event) => setChildEmail(event.target.value)} placeholder="barn@familien.no" /></label>
+                <label>Passord <span className="optional">(minst 6 tegn)</span><input type="password" minLength={6} value={childPassword} onChange={(event) => setChildPassword(event.target.value)} /></label>
+              </>
+            )}
             <Button type="submit" className="full-button"><Plus size={18} /> Legg til barn</Button>
           </form>
         </Modal>
@@ -437,6 +600,8 @@ function ChildView({
   todayRoutines,
   doneRoutineIds,
   periodCompletions,
+  selectedDate,
+  onSelectedDateChange,
   onSelectChild,
   onComplete,
   onToggleRoutine,
@@ -449,6 +614,8 @@ function ChildView({
   todayRoutines: Routine[];
   doneRoutineIds: Set<string>;
   periodCompletions: FamilyState["completions"];
+  selectedDate: string;
+  onSelectedDateChange: (date: string) => void;
   onSelectChild: (id: string) => void;
   onComplete: (chore: Chore) => void;
   onToggleRoutine: (routine: Routine) => void;
@@ -456,11 +623,10 @@ function ChildView({
   const completedToday = periodCompletions.filter(
     (item) => item.childId === child?.id && dateKey(new Date(item.completedAt)) === dateKey(),
   ).length;
-  const todayName = new Intl.DateTimeFormat("nb-NO", { weekday: "long", day: "numeric", month: "long" }).format(new Date());
-  const availableChores = family.chores.filter((chore) => {
-    if (chore.dueDate && chore.dueDate < dateKey()) return false;
-    return chore.repeatable || !periodCompletions.some((item) => item.childId === child?.id && item.choreId === chore.id);
-  });
+  const todayName = new Intl.DateTimeFormat("nb-NO", { weekday: "long", day: "numeric", month: "long" }).format(new Date(`${selectedDate}T12:00:00`));
+  const availableChores = family.chores.filter((chore) =>
+    isChoreAvailable(chore, child?.id, family.completions, selectedDate, family.periodStartedAt),
+  );
 
   if (!child) return <div className="empty-page"><EmptyState icon="👋" title="Velkommen til Husvenn!" detail="En forelder kan legge til barna i Foreldre-fanen." /></div>;
 
@@ -479,7 +645,10 @@ function ChildView({
             </label>
           </div>
         </div>
-        <p className="today-date">{todayName}</p>
+        <div className="date-picker">
+          <p className="today-date">{todayName}</p>
+          <input type="date" aria-label="Velg dag" value={selectedDate} min={dateKey()} max={(() => { const d = new Date(); d.setDate(d.getDate() + 30); return dateKey(d); })()} onChange={(event) => onSelectedDateChange(event.target.value)} />
+        </div>
       </div>
 
       <div className="child-layout">
@@ -501,10 +670,20 @@ function ChildView({
                 <span className="count-badge">{availableChores.length}</span>
               </div>
               <div className="chore-list">
-                {availableChores.length ? availableChores.map((chore) => (
+                {availableChores.filter((chore) => chore.schedule !== "always").length ? availableChores.filter((chore) => chore.schedule !== "always").map((chore) => (
                   <ChoreCard key={chore.id} chore={chore} onComplete={() => onComplete(chore)} />
                 )) : <EmptyState icon="🎉" title="Alt er gjort!" detail="Du er helt rå. Kom tilbake litt senere." />}
               </div>
+              {availableChores.some((chore) => chore.schedule === "always") && (
+                <div className="always-section">
+                  <div className="section-heading"><div><span className="eyebrow">Når du vil</span><h2>Oppgaver som alltid kan gjøres</h2></div></div>
+                  <div className="chore-list">
+                    {availableChores.filter((chore) => chore.schedule === "always").map((chore) => (
+                      <ChoreCard key={chore.id} chore={chore} onComplete={() => onComplete(chore)} />
+                    ))}
+                  </div>
+                </div>
+              )}
             </section>
           ) : (
             <section className="section-block">
@@ -542,7 +721,11 @@ function ChildView({
   );
 }
 
-function ChoreCard({ chore, onComplete }: { chore: Chore; onComplete: () => void }) {
+function ChoreCard({ chore, onComplete }: { chore: Chore; onComplete: (chore: Chore, photoUrl?: string) => void }) {
+  const recurrence = recurrenceLabel(chore);
+  const dueDate = chore.repeatEveryWeeks
+    ? getRecurrenceWindow(chore, dateKey())?.dueDate
+    : chore.dueDate;
   return (
     <Card className="chore-card">
       {chore.aiImageUrl ? <img className="chore-image" src={chore.aiImageUrl} alt="" /> : <span className="chore-illustration">{chore.icon}</span>}
@@ -551,9 +734,26 @@ function ChoreCard({ chore, onComplete }: { chore: Chore; onComplete: () => void
         {chore.description && <p>{chore.description}</p>}
         <div className="chore-meta">
           {chore.repeatable && <span className="meta-pill"><ArrowDownLeft size={13} /> Kan gjentas</span>}
-          {chore.dueDate && <span className="meta-pill"><CalendarDays size={13} /> Frist {new Intl.DateTimeFormat("nb-NO", { day: "numeric", month: "short" }).format(new Date(`${chore.dueDate}T12:00:00`))}</span>}
+          {recurrence && <span className="meta-pill"><ArrowDownLeft size={13} /> {recurrence}</span>}
+          {dueDate && <span className="meta-pill"><CalendarDays size={13} /> Frist {formatChoreDate(dueDate)}</span>}
+          {chore.onlyOnDueDay && <span className="meta-pill">Kun fristdagen</span>}
         </div>
-        <Button className="done-button" onClick={onComplete}><Check size={16} /> Jeg har gjort den!</Button>
+        {chore.requiresPhoto ? (
+          <label className="done-button photo-upload-button">
+            <Camera size={16} /> Ta eller legg ved bilde
+            <input type="file" accept="image/*" capture="environment" onChange={(event) => {
+              const file = event.target.files?.[0];
+              if (!file) return;
+              const completionId = crypto.randomUUID();
+              void resizeImage(file)
+                .then((dataUrl) => cloudEnabled ? uploadCompletionImage(dataUrl, completionId) : dataUrl)
+                .then((photoUrl) => onComplete(chore, photoUrl))
+                .catch(() => onComplete(chore));
+            }} />
+          </label>
+        ) : (
+          <Button className="done-button" onClick={() => onComplete(chore)}><Check size={16} /> Jeg har gjort den!</Button>
+        )}
       </div>
     </Card>
   );
@@ -566,12 +766,14 @@ function ParentView({
   periodCompletions,
   onSelectChild,
   onAddChore,
+  onEditChore,
   onAddRoutine,
   onAddChild,
   onRemoveRoutine,
   onMarkPaid,
   onRestartPeriod,
   onChangeTheme,
+  onSetCompletionStatus,
 }: {
   family: FamilyState;
   selectedChild: FamilyState["children"][number] | undefined;
@@ -579,12 +781,14 @@ function ParentView({
   periodCompletions: FamilyState["completions"];
   onSelectChild: (id: string) => void;
   onAddChore: () => void;
+  onEditChore: (chore: Chore) => void;
   onAddRoutine: () => void;
   onAddChild: () => void;
   onRemoveRoutine: (id: string, day: number | "all") => void;
   onMarkPaid: (child: FamilyState["children"][number] | undefined) => void;
   onRestartPeriod: () => void;
   onChangeTheme: () => void;
+  onSetCompletionStatus: (id: string, status: "approved" | "rejected") => void;
 }) {
   const childItems = family.children.map((child) => {
     const todayRoutinesForChild = family.routineChecks.filter(
@@ -617,6 +821,37 @@ function ParentView({
         <Card><EmptyState icon="👨‍👩‍👧‍👦" title="Start med å legge til barna" detail="Deretter kan du lage oppgaver og følge med på dagens rutiner." /></Card>
       ) : (
         <>
+          <section className="section-block parent-section">
+            <div className="section-heading"><div><span className="eyebrow">VENTER PÅ DEG</span><h2>Godkjenning</h2></div><span className="count-badge">{periodCompletions.length ? family.completions.filter((item) => item.status === "pending").length : 0}</span></div>
+            <div className="approval-list">
+              {family.completions.filter((item) => item.status === "pending").map((item) => {
+                const child = family.children.find((entry) => entry.id === item.childId);
+                const chore = family.chores.find((entry) => entry.id === item.choreId);
+                return (
+                  <Card className="approval-card" key={item.id}>
+                    {item.photoUrl && <img src={item.photoUrl} alt={`Bilde levert for ${chore?.title ?? "oppgaven"}`} />}
+                    <div className="approval-copy"><strong>{chore?.title ?? "Oppgave"}</strong><small>{child?.name ?? "Barn"} · {formatMoney(chore?.price ?? 0)}</small></div>
+                    <div className="approval-actions">
+                      <Button variant="danger" onClick={() => onSetCompletionStatus(item.id, "rejected")}>Avvis</Button>
+                      <Button onClick={() => onSetCompletionStatus(item.id, "approved")}><Check size={16} /> Godkjenn</Button>
+                    </div>
+                  </Card>
+                );
+              })}
+              {!family.completions.some((item) => item.status === "pending") && <Card><EmptyState icon="✅" title="Ingen oppgaver venter" detail="Alt som er registrert er behandlet." /></Card>}
+            </div>
+          </section>
+          {family.completions.some((item) => item.status === "rejected") && (
+            <section className="section-block parent-section">
+              <div className="section-heading"><div><span className="eyebrow">IKKE TELLT MED</span><h2>Avviste oppgaver</h2></div></div>
+              <div className="rejected-list">
+                {family.completions.filter((item) => item.status === "rejected").map((item) => {
+                  const chore = family.chores.find((entry) => entry.id === item.choreId);
+                  return <Card className="rejected-item" key={item.id}><span>{chore?.title ?? "Oppgave"}</span><strong>− {formatMoney(chore?.price ?? 0)}</strong></Card>;
+                })}
+              </div>
+            </section>
+          )}
           <section className="section-block parent-section">
             <div className="section-heading"><div><span className="eyebrow">DAGENS STATUS</span><h2>Barna dine</h2></div><span className="section-caption"><span className="green-dot" /> Alle oppgaver gjort = grønt</span></div>
             <div className="children-grid">
@@ -688,8 +923,9 @@ function ParentView({
               {family.chores.map((chore) => (
                 <Card className="manage-chore" key={chore.id}>
                   <span className="manage-chore-icon">{chore.icon}</span>
-                  <div><strong>{chore.title}</strong><small>{chore.repeatable ? "Kan gjentas" : "Én gang per periode"}{chore.dueDate ? ` · Frist ${chore.dueDate}` : ""}</small></div>
+                  <div><strong>{chore.title}</strong><small>{recurrenceLabel(chore) ?? (chore.repeatable ? "Kan gjentas" : "Én gang per periode")}{chore.repeatEveryWeeks && chore.dueWeekday ? ` · Frist ${weekdays.find((day) => day.id === chore.dueWeekday)?.name.toLowerCase()}` : chore.dueDate ? ` · Frist ${chore.dueDate}` : ""}{chore.onlyOnDueDay ? " · Kun fristdagen" : ""}</small></div>
                   <span className="price-tag">{formatMoney(chore.price)}</span>
+                  <button className="icon-button" aria-label={`Rediger ${chore.title}`} onClick={() => onEditChore(chore)}><Pencil size={16} /></button>
                 </Card>
               ))}
               {!family.chores.length && <Card><EmptyState icon="✨" title="Ingen oppgaver ennå" detail="Legg til den første oppgaven for familien." /></Card>}

@@ -67,3 +67,12 @@ export async function generateChoreImage(title: string, description: string): Pr
   const result = await request("/api/images/chore", "POST", { title, description }) as { imageUrl: string };
   return result.imageUrl;
 }
+
+export async function uploadCompletionImage(dataUrl: string, completionId: string): Promise<string> {
+  const result = await request("/api/images/completion", "POST", { dataUrl, completionId }) as { imageUrl: string };
+  return result.imageUrl;
+}
+
+export async function createChildAccount(name: string, email: string, password: string): Promise<{ uid: string }> {
+  return request("/api/children", "POST", { name, email, password }) as Promise<{ uid: string }>;
+}

@@ -5,7 +5,8 @@ En mobilvennlig husarbeid-app for familier. Frontend og Firebase-backend ligger 
 ## Funksjoner
 
 - Barn registrerer oppgaver og ser opptjening for gjeldende periode.
-- Foreldre legger til barn og oppgaver, velger frist og belønning, ser aktivitet, markerer utbetaling og starter ny periode.
+- Foreldre legger til barn og oppgaver, velger frist, belønning og gjentakelse (ukentlig, annenhver uke eller hver fjerde uke), ser aktivitet, markerer utbetaling og starter ny periode.
+- Repeterende oppgaver får en fristdag; foreldrene kan velge om barnet bare kan registrere oppgaven på selve fristdagen.
 - Basisoppgaver kan sjekkes av daglig. Foreldre ser grønn status når alle dagens basisoppgaver er fullført, og kan fjerne en oppgave for én dag eller alle dager.
 - Tre fargetemaer, store berøringsmål og responsivt grensesnitt.
 - Demomodus med eksempelbarn og oppgaver; rolle velges i toppmenyen. Data lagres lokalt i nettleseren.

@@ -1,0 +1,82 @@
+import type { Chore, Completion } from "./types";
+
+export interface RecurrenceWindow {
+  startDate: string;
+  dueDate: string;
+}
+
+function dayNumber(date: string): number | undefined {
+  const [year, month, day] = date.split("-").map(Number);
+  if (!year || !month || !day) return undefined;
+  const value = Date.UTC(year, month - 1, day);
+  return Number.isNaN(value) ? undefined : Math.floor(value / 86_400_000);
+}
+
+function dateString(day: number): string {
+  return new Date(day * 86_400_000).toISOString().slice(0, 10);
+}
+
+function completionDate(completion: Completion): string {
+  const date = new Date(completion.completedAt);
+  return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, "0")}-${String(date.getDate()).padStart(2, "0")}`;
+}
+
+export function getRecurrenceWindow(chore: Chore, today: string): RecurrenceWindow | undefined {
+  if (!chore.repeatEveryWeeks || !chore.dueWeekday || !chore.recurrenceStartDate) return undefined;
+
+  const start = dayNumber(chore.recurrenceStartDate);
+  const current = dayNumber(today);
+  if (start === undefined || current === undefined || current < start) return undefined;
+
+  const startWeekday = new Date(start * 86_400_000).getUTCDay() || 7;
+  const firstDue = start + (chore.dueWeekday - startWeekday + 7) % 7;
+  const interval = chore.repeatEveryWeeks * 7;
+  const occurrence = Math.max(0, Math.ceil((current - firstDue) / interval));
+  const due = firstDue + occurrence * interval;
+  const windowStart = occurrence === 0 ? start : firstDue + (occurrence - 1) * interval + 1;
+
+  return { startDate: dateString(windowStart), dueDate: dateString(due) };
+}
+
+export function isChoreAvailable(
+  chore: Chore,
+  childId: string | undefined,
+  completions: Completion[],
+  today: string,
+  periodStartedAt: string,
+): boolean {
+  if (chore.assignedChildIds?.length && childId && !chore.assignedChildIds.includes(childId)) {
+    return false;
+  }
+  const matchingCompletions = completions.filter(
+    (completion) =>
+      completion.status !== "rejected"
+      && completion.childId === childId
+      && completion.choreId === chore.id
+      && (Boolean(chore.repeatEveryWeeks) || completion.completedAt >= periodStartedAt),
+  );
+  if (chore.repeatEveryWeeks) {
+    const window = getRecurrenceWindow(chore, today);
+    if (!window || (chore.onlyOnDueDay && window.dueDate !== today)) return false;
+    const alreadyDone = matchingCompletions.some((completion) => {
+      const completedOn = completionDate(completion);
+      return completedOn >= window.startDate && completedOn <= window.dueDate;
+    });
+    return chore.repeatable || !alreadyDone;
+  }
+
+  if (chore.dueDate && chore.dueDate < today) return false;
+  return chore.repeatable || matchingCompletions.length === 0;
+}
+
+export function recurrenceLabel(chore: Chore): string | undefined {
+  if (!chore.repeatEveryWeeks) return undefined;
+  if (chore.repeatEveryWeeks === 1) return "Hver uke";
+  if (chore.repeatEveryWeeks === 2) return "Annenhver uke";
+  return `Hver ${chore.repeatEveryWeeks}. uke`;
+}
+
+export function formatChoreDate(date: string): string {
+  return new Intl.DateTimeFormat("nb-NO", { weekday: "long", day: "numeric", month: "short" })
+    .format(new Date(`${date}T12:00:00`));
+}

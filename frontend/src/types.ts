@@ -5,6 +5,9 @@ export interface Child {
   name: string;
   color: string;
   emoji: string;
+  email?: string;
+  authUid?: string;
+  role?: "child";
 }
 
 export interface Chore {
@@ -14,8 +17,15 @@ export interface Chore {
   price: number;
   repeatable: boolean;
   dueDate?: string;
+  repeatEveryWeeks?: number;
+  dueWeekday?: number;
+  onlyOnDueDay?: boolean;
+  recurrenceStartDate?: string;
   icon: string;
   aiImageUrl?: string;
+  requiresPhoto?: boolean;
+  assignedChildIds?: string[];
+  schedule?: "daily" | "always";
 }
 
 export interface Completion {
@@ -24,6 +34,8 @@ export interface Completion {
   choreId: string;
   completedAt: string;
   paid: boolean;
+  status?: "pending" | "approved" | "rejected";
+  photoUrl?: string;
 }
 
 export interface Routine {

@@ -109,6 +109,23 @@ button:focus-visible, input:focus-visible, select:focus-visible { outline: 3px s
 .tip-card strong { font-size: 11px; }
 .tip-card p { margin: 5px 0 0; font-size: 10px; line-height: 1.55; color: #8c8779; }
 
+.date-picker { display: flex; flex-direction: column; align-items: flex-end; gap: 5px; }
+.date-picker input { border: 1px solid var(--line); border-radius: 10px; background: white; color: var(--muted); padding: 6px 8px; font-size: 11px; }
+.always-section { margin-top: 24px; }
+.child-access { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; border: 1px solid var(--line); border-radius: 12px; padding: 12px; }
+.child-access legend { color: var(--muted); font-size: 11px; padding: 0 5px; }
+.access-option { display: flex; align-items: center; gap: 8px; font-size: 12px; }
+.photo-upload-button { position: relative; min-height: 39px; margin-top: 9px; width: 100%; border-radius: 12px; background: var(--accent); color: white; display: flex; align-items: center; justify-content: center; gap: 8px; font-size: 12px; font-weight: 700; }
+.photo-upload-button input { position: absolute; inset: 0; opacity: 0; cursor: pointer; }
+.approval-list, .rejected-list { display: grid; gap: 10px; }
+.approval-card { display: grid; grid-template-columns: 82px minmax(0, 1fr) auto; align-items: center; gap: 14px; padding: 12px; }
+.approval-card img { width: 82px; height: 82px; object-fit: cover; border-radius: 12px; }
+.approval-copy { display: flex; flex-direction: column; gap: 5px; }
+.approval-copy strong { font-size: 13px; }
+.approval-copy small { color: var(--muted); }
+.approval-actions { display: flex; gap: 8px; }
+.rejected-item { display: flex; justify-content: space-between; padding: 14px 16px; color: #a44e4e; }
+
 .routine-progress { display: flex; align-items: center; gap: 10px; margin: -2px 0 13px; color: var(--muted); font-size: 11px; }
 .routine-progress .progress-track { flex: 1; }
 .routine-list { display: flex; flex-direction: column; gap: 9px; }
@@ -198,6 +215,7 @@ button:focus-visible, input:focus-visible, select:focus-visible { outline: 3px s
 .form-stack { display: flex; flex-direction: column; gap: 14px; }
 .form-stack label { display: flex; flex-direction: column; gap: 6px; font-size: 11px; font-weight: 700; color: #5c675f; }
 .form-stack input:not([type=checkbox]) { height: 43px; width: 100%; padding: 0 12px; border: 1px solid #e5e9e2; border-radius: 11px; background: white; color: var(--ink); font-size: 12px; }
+.form-stack select { height: 43px; width: 100%; padding: 0 10px; border: 1px solid #e5e9e2; border-radius: 11px; background: white; color: var(--ink); font-size: 12px; }
 .optional { color: #a3aaa4; font-weight: 400; }
 .form-row { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
 .toggle-row { display: flex !important; flex-direction: row !important; align-items: center; gap: 10px !important; padding: 12px; border: 1px solid var(--line); border-radius: 12px; }

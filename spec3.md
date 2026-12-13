@@ -1,0 +1,1 @@
+Utførte oppgaver for inneværende periode må gråes ut / med stort grønt checkmark når de markeres som utført. 

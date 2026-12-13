@@ -94,6 +94,55 @@ app.put("/api/state", requireUser, async (req, res, next) => {
       state: req.body,
       updatedAt: new Date().toISOString(),
     });
+
+    app.post("/api/children", requireUser, async (req, res, next) => {
+      const uid = getFamilyUid(req, res);
+      if (!uid) return;
+      const name = typeof req.body?.name === "string" ? req.body.name.trim().slice(0, 100) : "";
+      const email = typeof req.body?.email === "string" ? req.body.email.trim().toLowerCase() : "";
+      const password = typeof req.body?.password === "string" ? req.body.password : "";
+      if (!name || !email || password.length < 6) {
+        res.status(400).json({ error: "Navn, e-post og passord på minst 6 tegn kreves." });
+        return;
+      }
+      try {
+        const user = await getAuth().createUser({ displayName: name, email, password });
+        await getAuth().setCustomUserClaims(user.uid, { role: "child", familyUid: uid });
+        res.status(201).json({ uid: user.uid });
+      } catch (error) {
+        next(error);
+      }
+    });
+
+    app.post("/api/images/completion", requireUser, async (req, res, next) => {
+      const uid = getFamilyUid(req, res);
+      if (!uid) return;
+      const dataUrl = typeof req.body?.dataUrl === "string" ? req.body.dataUrl : "";
+      const completionId = typeof req.body?.completionId === "string" ? req.body.completionId.slice(0, 100) : randomUUID();
+      const match = /^data:image\/(?:jpeg|png|webp);base64,(.+)$/.exec(dataUrl);
+      if (!match) {
+        res.status(400).json({ error: "Gyldig bilde-Data-URL kreves." });
+        return;
+      }
+      try {
+        const image = Buffer.from(match[1], "base64");
+        if (image.length > 3_000_000) {
+          res.status(413).json({ error: "Bildet er for stort." });
+          return;
+        }
+        const bucket = getStorage().bucket();
+        const file = bucket.file(`completion-images/${uid}/${completionId}.jpg`);
+        const downloadToken = randomUUID();
+        await file.save(image, {
+          contentType: "image/jpeg",
+          metadata: { metadata: { firebaseStorageDownloadTokens: downloadToken } },
+        });
+        const imageUrl = `https://firebasestorage.googleapis.com/v0/b/${bucket.name}/o/${encodeURIComponent(file.name)}?alt=media&token=${downloadToken}`;
+        res.status(201).json({ imageUrl });
+      } catch (error) {
+        next(error);
+      }
+    });
     res.status(204).end();
   } catch (error) {
     next(error);
