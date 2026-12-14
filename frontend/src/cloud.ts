@@ -68,11 +68,19 @@ export async function generateChoreImage(title: string, description: string): Pr
   return result.imageUrl;
 }
 
+export async function loadCompletionImage(imageUrl: string): Promise<string> {
+  if (!imageUrl.startsWith("private-completion:")) return imageUrl;
+  if (!apiUrl || !auth?.currentUser) throw new Error("Logg inn for å vise bildet.");
+  const completionId = imageUrl.slice("private-completion:".length);
+  const token = await auth.currentUser.getIdToken();
+  const response = await fetch(`${apiUrl}/api/images/completion/${encodeURIComponent(completionId)}`, {
+    headers: { Authorization: `Bearer ${token}` },
+  });
+  if (!response.ok) throw new Error(`Bildet kunne ikke hentes (${response.status}).`);
+  return URL.createObjectURL(await response.blob());
+}
+
 export async function uploadCompletionImage(dataUrl: string, completionId: string): Promise<string> {
   const result = await request("/api/images/completion", "POST", { dataUrl, completionId }) as { imageUrl: string };
   return result.imageUrl;
-}
-
-export async function createChildAccount(name: string, email: string, password: string): Promise<{ uid: string }> {
-  return request("/api/children", "POST", { name, email, password }) as Promise<{ uid: string }>;
 }

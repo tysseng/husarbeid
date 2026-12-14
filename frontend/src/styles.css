@@ -109,8 +109,15 @@ button:focus-visible, input:focus-visible, select:focus-visible { outline: 3px s
 .tip-card strong { font-size: 11px; }
 .tip-card p { margin: 5px 0 0; font-size: 10px; line-height: 1.55; color: #8c8779; }
 
-.date-picker { display: flex; flex-direction: column; align-items: flex-end; gap: 5px; }
-.date-picker input { border: 1px solid var(--line); border-radius: 10px; background: white; color: var(--muted); padding: 6px 8px; font-size: 11px; }
+.day-navigation { display: grid; grid-template-columns: auto minmax(150px, 190px) auto; align-items: center; gap: 7px; }
+.day-nav-button, .selected-day { border: 1px solid var(--line); background: white; color: var(--ink); border-radius: 12px; }
+.day-nav-button { min-height: 52px; padding: 0 9px; display: inline-flex; align-items: center; gap: 4px; color: var(--muted); font-size: 10px; font-weight: 700; }
+.day-nav-button:hover { color: var(--accent-dark); border-color: color-mix(in srgb, var(--accent) 25%, var(--line)); }
+.selected-day { min-height: 52px; padding: 5px 10px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 0; text-transform: capitalize; }
+.selected-day.is-today { border-color: color-mix(in srgb, var(--accent) 28%, var(--line)); background: var(--accent-pale); }
+.selected-day strong { font: 800 13px Manrope, sans-serif; line-height: 1.25; }
+.selected-day small { color: var(--muted); font-size: 10px; text-transform: capitalize; }
+.today-label { color: var(--accent-dark); font-size: 8px; font-weight: 800; letter-spacing: .7px; text-transform: uppercase; }
 .always-section { margin-top: 24px; }
 .child-access { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; border: 1px solid var(--line); border-radius: 12px; padding: 12px; }
 .child-access legend { color: var(--muted); font-size: 11px; padding: 0 5px; }
@@ -256,7 +263,11 @@ button:focus-visible, input:focus-visible, select:focus-visible { outline: 3px s
   .child-greeting { margin: 0 0 20px; }
   .avatar { width: 48px; height: 48px; border-radius: 17px; font-size: 22px; }
   .child-select select { font-size: 23px; }
-  .today-date { font-size: 11px; }
+  .child-greeting { flex-wrap: wrap; align-items: flex-start; row-gap: 12px; }
+  .day-navigation { width: 100%; grid-template-columns: 38px minmax(112px, 1fr) 38px; gap: 5px; }
+  .day-nav-button { width: 38px; min-height: 54px; padding: 0; justify-content: center; }
+  .day-nav-button span { display: none; }
+  .selected-day { min-height: 54px; padding: 4px 6px; }
   .money-card { min-height: 123px; padding: 18px; gap: 13px; border-radius: 18px; }
   .money-orbit { width: 51px; height: 51px; border-radius: 17px; }
   .money-copy strong { font-size: 29px; }

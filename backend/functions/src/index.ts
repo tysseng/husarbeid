@@ -6,7 +6,11 @@ import { getAuth } from "firebase-admin/auth";
 import { getFirestore } from "firebase-admin/firestore";
 import { getStorage } from "firebase-admin/storage";
 import { onRequest } from "firebase-functions/v2/https";
+import { defineString } from "firebase-functions/params";
 import { GoogleAuth } from "google-auth-library";
+
+const runtimeServiceAccount = defineString("FUNCTIONS_SERVICE_ACCOUNT");
+const storageBucketName = defineString("HUSVENN_STORAGE_BUCKET");
 
 if (!getApps().length) initializeApp();
 
@@ -35,17 +39,21 @@ app.use(cors({
   methods: ["GET", "PUT", "POST", "OPTIONS"],
   allowedHeaders: ["Authorization", "Content-Type"],
 }));
-app.use(express.json({ limit: "900kb" }));
+app.use(express.json({ limit: "4.2mb" }));
 
-function requireUser(req: Request, res: Response, next: NextFunction) {
+function requireParent(req: Request, res: Response, next: NextFunction) {
   const authorization = req.header("authorization") ?? "";
   const token = authorization.startsWith("Bearer ") ? authorization.slice(7) : "";
   if (!token) {
     res.status(401).json({ error: "Authentication required." });
     return;
   }
-  void getAuth().verifyIdToken(token)
+  void getAuth().verifyIdToken(token, true)
     .then((decoded) => {
+      if (decoded.role === "child") {
+        res.status(403).json({ error: "Parent access is required." });
+        return;
+      }
       req.familyUid = decoded.uid;
       next();
     })
@@ -71,7 +79,7 @@ function isFamilyState(value: unknown): value is Record<string, unknown> {
 
 app.get("/api/health", (_req, res) => res.json({ status: "ok" }));
 
-app.get("/api/state", requireUser, async (req, res, next) => {
+app.get("/api/state", requireParent, async (req, res, next) => {
   const uid = getFamilyUid(req, res);
   if (!uid) return;
   try {
@@ -82,9 +90,13 @@ app.get("/api/state", requireUser, async (req, res, next) => {
   }
 });
 
-app.put("/api/state", requireUser, async (req, res, next) => {
+app.put("/api/state", requireParent, async (req, res, next) => {
   const uid = getFamilyUid(req, res);
   if (!uid) return;
+  if (Buffer.byteLength(JSON.stringify(req.body)) > 900_000) {
+    res.status(413).json({ error: "Family state is too large." });
+    return;
+  }
   if (!isFamilyState(req.body)) {
     res.status(400).json({ error: "Invalid family state." });
     return;
@@ -94,62 +106,69 @@ app.put("/api/state", requireUser, async (req, res, next) => {
       state: req.body,
       updatedAt: new Date().toISOString(),
     });
-
-    app.post("/api/children", requireUser, async (req, res, next) => {
-      const uid = getFamilyUid(req, res);
-      if (!uid) return;
-      const name = typeof req.body?.name === "string" ? req.body.name.trim().slice(0, 100) : "";
-      const email = typeof req.body?.email === "string" ? req.body.email.trim().toLowerCase() : "";
-      const password = typeof req.body?.password === "string" ? req.body.password : "";
-      if (!name || !email || password.length < 6) {
-        res.status(400).json({ error: "Navn, e-post og passord på minst 6 tegn kreves." });
-        return;
-      }
-      try {
-        const user = await getAuth().createUser({ displayName: name, email, password });
-        await getAuth().setCustomUserClaims(user.uid, { role: "child", familyUid: uid });
-        res.status(201).json({ uid: user.uid });
-      } catch (error) {
-        next(error);
-      }
-    });
-
-    app.post("/api/images/completion", requireUser, async (req, res, next) => {
-      const uid = getFamilyUid(req, res);
-      if (!uid) return;
-      const dataUrl = typeof req.body?.dataUrl === "string" ? req.body.dataUrl : "";
-      const completionId = typeof req.body?.completionId === "string" ? req.body.completionId.slice(0, 100) : randomUUID();
-      const match = /^data:image\/(?:jpeg|png|webp);base64,(.+)$/.exec(dataUrl);
-      if (!match) {
-        res.status(400).json({ error: "Gyldig bilde-Data-URL kreves." });
-        return;
-      }
-      try {
-        const image = Buffer.from(match[1], "base64");
-        if (image.length > 3_000_000) {
-          res.status(413).json({ error: "Bildet er for stort." });
-          return;
-        }
-        const bucket = getStorage().bucket();
-        const file = bucket.file(`completion-images/${uid}/${completionId}.jpg`);
-        const downloadToken = randomUUID();
-        await file.save(image, {
-          contentType: "image/jpeg",
-          metadata: { metadata: { firebaseStorageDownloadTokens: downloadToken } },
-        });
-        const imageUrl = `https://firebasestorage.googleapis.com/v0/b/${bucket.name}/o/${encodeURIComponent(file.name)}?alt=media&token=${downloadToken}`;
-        res.status(201).json({ imageUrl });
-      } catch (error) {
-        next(error);
-      }
-    });
     res.status(204).end();
   } catch (error) {
     next(error);
   }
 });
 
-app.post("/api/images/chore", requireUser, async (req, res, next) => {
+app.post("/api/images/completion", requireParent, async (req, res, next) => {
+  const uid = getFamilyUid(req, res);
+  if (!uid) return;
+  const dataUrl = typeof req.body?.dataUrl === "string" ? req.body.dataUrl : "";
+  const completionId = typeof req.body?.completionId === "string" ? req.body.completionId : "";
+  if (!/^[A-Za-z0-9_-]{1,100}$/.test(completionId)) {
+    res.status(400).json({ error: "Gyldig bilde-ID kreves." });
+    return;
+  }
+  const match = /^data:image\/jpeg;base64,(.+)$/.exec(dataUrl);
+  if (!match) {
+    res.status(400).json({ error: "Gyldig bilde-Data-URL kreves." });
+    return;
+  }
+  try {
+    const image = Buffer.from(match[1], "base64");
+    if (image.length > 3_000_000) {
+      res.status(413).json({ error: "Bildet er for stort." });
+      return;
+    }
+    const bucket = getStorage().bucket(storageBucketName.value());
+    const file = bucket.file(`completion-images/${uid}/${completionId}.jpg`);
+    await file.save(image, {
+      contentType: "image/jpeg",
+      resumable: false,
+    });
+    res.status(201).json({ imageUrl: `private-completion:${completionId}` });
+  } catch (error) {
+    next(error);
+  }
+});
+
+app.get("/api/images/completion/:completionId", requireParent, async (req, res, next) => {
+  const uid = getFamilyUid(req, res);
+  if (!uid) return;
+  const { completionId } = req.params;
+  if (!/^[A-Za-z0-9_-]{1,100}$/.test(completionId)) {
+    res.status(400).json({ error: "Gyldig bilde-ID kreves." });
+    return;
+  }
+  try {
+    const file = getStorage().bucket(storageBucketName.value()).file(`completion-images/${uid}/${completionId}.jpg`);
+    const [exists] = await file.exists();
+    if (!exists) {
+      res.status(404).json({ error: "Image not found." });
+      return;
+    }
+    const [image] = await file.download();
+    res.set("Cache-Control", "private, no-store");
+    res.set("X-Content-Type-Options", "nosniff");
+    res.type("image/jpeg").send(image);
+  } catch (error) {
+    next(error);
+  }
+});
+
+app.post("/api/images/chore", requireParent, async (req, res, next) => {
   const uid = getFamilyUid(req, res);
   if (!uid) return;
   const title = typeof req.body?.title === "string" ? req.body.title.trim().slice(0, 100) : "";
@@ -178,7 +197,7 @@ app.post("/api/images/chore", requireUser, async (req, res, next) => {
     const prediction = response.data.predictions?.[0];
     if (!prediction?.bytesBase64Encoded) throw new Error("Image model returned no image.");
     const image = Buffer.from(prediction.bytesBase64Encoded, "base64");
-    const bucket = getStorage().bucket();
+    const bucket = getStorage().bucket(storageBucketName.value());
     const file = bucket.file(`chore-images/${uid}/${randomUUID()}.png`);
     const downloadToken = randomUUID();
     await file.save(image, {
@@ -201,4 +220,8 @@ app.use((error: unknown, _req: Request, res: Response, _next: NextFunction) => {
   res.status(500).json({ error: "The server could not complete the request." });
 });
 
-export const api = onRequest({ region: "europe-west1", maxInstances: 5 }, app);
+export const api = onRequest({
+  region: "europe-west1",
+  maxInstances: 5,
+  serviceAccount: runtimeServiceAccount,
+}, app);

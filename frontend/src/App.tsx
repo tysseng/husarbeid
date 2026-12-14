@@ -6,8 +6,9 @@ import {
   Bell,
   CalendarDays,
   Check,
-  CheckCircle2,
   ChevronDown,
+  ChevronLeft,
+  ChevronRight,
   CircleDollarSign,
   Camera,
   ClipboardList,
@@ -27,7 +28,7 @@ import {
   X,
 } from "lucide-react";
 import type { User } from "firebase/auth";
-import { cloudEnabled, createChildAccount, generateChoreImage, loadFamily, saveFamily, signInParent, signOutParent, uploadCompletionImage, watchUser } from "./cloud";
+import { cloudEnabled, generateChoreImage, loadCompletionImage, loadFamily, saveFamily, signInParent, signOutParent, uploadCompletionImage, watchUser } from "./cloud";
 import { initialState } from "./seed";
 import { formatChoreDate, getRecurrenceWindow, isChoreAvailable, recurrenceLabel } from "./choreSchedule";
 import type { Chore, FamilyState, Routine, ThemeName } from "./types";
@@ -57,7 +58,6 @@ const weekdays = [
   { id: 6, short: "Lø", name: "Lørdag" },
   { id: 7, short: "Sø", name: "Søndag" },
 ];
-type View = "chores" | "routine" | "parent";
 type Role = "child" | "parent";
 type Dialog = "chore" | "routine" | "child" | "theme" | null;
 type ChoreForm = Omit<Chore, "id">;
@@ -100,6 +100,16 @@ function dateKey(now = new Date()) {
   return `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}-${String(now.getDate()).padStart(2, "0")}`;
 }
 
+function dateFromKey(key: string) {
+  return new Date(`${key}T12:00:00`);
+}
+
+function shiftDate(key: string, days: number) {
+  const date = dateFromKey(key);
+  date.setDate(date.getDate() + days);
+  return dateKey(date);
+}
+
 function weekdayToday() {
   return new Date().getDay() || 7;
 }
@@ -136,7 +146,6 @@ async function resizeImage(file: File, maxSize = 1280): Promise<string> {
 function App() {
   const [family, setFamily] = useState<FamilyState>(readSavedState);
   const [role, setRole] = useState<Role>("child");
-  const [view, setView] = useState<View>("chores");
   const [childId, setChildId] = useState(family.children[0]?.id ?? "");
   const [dialog, setDialog] = useState<Dialog>(null);
   const [user, setUser] = useState<User | null>(null);
@@ -146,15 +155,16 @@ function App() {
   const [choreForm, setChoreForm] = useState<ChoreForm>(emptyChoreForm);
   const [editingChoreId, setEditingChoreId] = useState<string | null>(null);
   const [routineTitle, setRoutineTitle] = useState("");
+  const [routineWeekdays, setRoutineWeekdays] = useState([1, 2, 3, 4, 5]);
+  const [editingRoutineId, setEditingRoutineId] = useState<string | null>(null);
   const [childName, setChildName] = useState("");
-  const [childEmail, setChildEmail] = useState("");
-  const [childPassword, setChildPassword] = useState("");
   const saveTimer = useRef<number | undefined>(undefined);
 
   const selectedChild = family.children.find((child) => child.id === childId) ?? family.children[0];
-  const todayRoutines = family.routines.filter((routine) => routine.weekdays.includes(weekdayToday()));
+  const selectedWeekday = dateFromKey(selectedDate).getDay() || 7;
+  const todayRoutines = family.routines.filter((routine) => routine.weekdays.includes(selectedWeekday));
   const todayChecks = family.routineChecks.filter(
-    (check) => check.childId === selectedChild?.id && check.date === dateKey() && check.done,
+    (check) => check.childId === selectedChild?.id && check.date === selectedDate && check.done,
   );
   const completedRoutineIds = new Set(todayChecks.map((check) => check.routineId));
   const periodCompletions = useMemo(
@@ -236,10 +246,12 @@ function App() {
 
   function completeChore(chore: Chore, photoUrl?: string) {
     if (!selectedChild) return;
-    if (!isChoreAvailable(chore, selectedChild.id, family.completions, dateKey(), family.periodStartedAt)) {
+    if (!isChoreAvailable(chore, selectedChild.id, family.completions, selectedDate, family.periodStartedAt)) {
       notify(chore.onlyOnDueDay ? "Denne oppgaven kan bare gjøres på fristdagen." : "Denne oppgaven er allerede gjort i denne perioden.");
       return;
     }
+    const completedAt = dateFromKey(selectedDate);
+    if (selectedDate === dateKey()) completedAt.setTime(Date.now());
     updateFamily((current) => ({
       ...current,
       completions: [
@@ -247,7 +259,7 @@ function App() {
           id: crypto.randomUUID(),
           childId: selectedChild.id,
           choreId: chore.id,
-          completedAt: new Date().toISOString(),
+          completedAt: completedAt.toISOString(),
           paid: false,
           status: "pending",
           ...(photoUrl ? { photoUrl } : {}),
@@ -261,11 +273,11 @@ function App() {
   function toggleRoutine(routine: Routine) {
     if (!selectedChild) return;
     const existingIndex = family.routineChecks.findIndex(
-      (check) => check.childId === selectedChild.id && check.routineId === routine.id && check.date === dateKey(),
+      (check) => check.childId === selectedChild.id && check.routineId === routine.id && check.date === selectedDate,
     );
     updateFamily((current) => {
       const currentIndex = current.routineChecks.findIndex(
-        (check) => check.childId === selectedChild.id && check.routineId === routine.id && check.date === dateKey(),
+        (check) => check.childId === selectedChild.id && check.routineId === routine.id && check.date === selectedDate,
       );
       if (currentIndex >= 0) {
         const checks = [...current.routineChecks];
@@ -274,7 +286,7 @@ function App() {
       }
       return {
         ...current,
-        routineChecks: [...current.routineChecks, { childId: selectedChild.id, routineId: routine.id, date: dateKey(), done: true }],
+        routineChecks: [...current.routineChecks, { childId: selectedChild.id, routineId: routine.id, date: selectedDate, done: true }],
       };
     });
     if (existingIndex < 0) notify("En liten ting til i boks! 🌱");
@@ -326,43 +338,56 @@ function App() {
     }
   }
 
-  function addRoutine(event: React.FormEvent<HTMLFormElement>) {
+  function openNewRoutine() {
+    setRoutineTitle("");
+    setRoutineWeekdays([1, 2, 3, 4, 5]);
+    setEditingRoutineId(null);
+    setDialog("routine");
+  }
+
+  function openEditRoutine(routine: Routine) {
+    setRoutineTitle(routine.title);
+    setRoutineWeekdays(routine.weekdays);
+    setEditingRoutineId(routine.id);
+    setDialog("routine");
+  }
+
+  function saveRoutine(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (!routineTitle.trim()) return;
+    if (!routineTitle.trim() || !routineWeekdays.length) return;
     updateFamily((current) => ({
       ...current,
-      routines: [...current.routines, { id: crypto.randomUUID(), title: routineTitle.trim(), weekdays: [1, 2, 3, 4, 5] }],
+      routines: editingRoutineId
+        ? current.routines.map((routine) => routine.id === editingRoutineId
+          ? { ...routine, title: routineTitle.trim(), weekdays: routineWeekdays }
+          : routine)
+        : [...current.routines, {
+          id: crypto.randomUUID(),
+          title: routineTitle.trim(),
+          weekdays: routineWeekdays,
+        }],
     }));
     setRoutineTitle("");
+    setRoutineWeekdays([1, 2, 3, 4, 5]);
+    const wasEditing = Boolean(editingRoutineId);
+    setEditingRoutineId(null);
     setDialog(null);
-    notify("Basisoppgaven er lagt til for ukedagene.");
+    notify(wasEditing ? "Basisoppgaven er oppdatert." : "Basisoppgaven er lagt til.");
   }
 
   function addChild(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (!childName.trim()) return;
-    const email = childEmail.trim();
     const child = {
       id: crypto.randomUUID(),
       name: childName.trim(),
       color: ["#e8a180", "#82a9a0", "#a38aba", "#e1bc68"][family.children.length % 4],
       emoji: ["🌼", "🦊", "🐻", "🐸"][family.children.length % 4],
       role: "child" as const,
-      ...(email ? { email } : {}),
     };
-    if (user && email && childPassword) {
-      void createChildAccount(child.name, email, childPassword)
-        .then(({ uid }) => updateFamily((current) => ({
-          ...current,
-          children: current.children.map((item) => item.id === child.id ? { ...item, authUid: uid } : item),
-        })))
-        .catch((error: unknown) => notify(error instanceof Error ? error.message : "Barnet ble lagt til, men Firebase-kontoen kunne ikke opprettes."));
-    }
     updateFamily((current) => ({ ...current, children: [...current.children, child] }));
     setChildId(child.id);
     setChildName("");
-    setChildEmail("");
-    setChildPassword("");
     setDialog(null);
     notify(`${child.name} er lagt til i familien.`);
   }
@@ -411,15 +436,10 @@ function App() {
 
   function switchRole(nextRole: Role) {
     setRole(nextRole);
-    setView(nextRole === "parent" ? "parent" : "chores");
   }
 
-  const activeTab = role === "parent" ? "parent" : view;
-  const onNav = (nextView: View) => {
-    setView(nextView);
-    if (nextView === "parent") setRole("parent");
-    else setRole("child");
-  };
+  const activeTab = role;
+  const onNav = (nextRole: Role) => setRole(nextRole);
 
   return (
     <div className={`app theme-${family.theme}`}>
@@ -457,7 +477,6 @@ function App() {
             child={selectedChild}
             earned={childEarned}
             unpaid={childUnpaid}
-            view={view === "routine" ? "routine" : "chores"}
             todayRoutines={todayRoutines}
             doneRoutineIds={completedRoutineIds}
             periodCompletions={periodCompletions}
@@ -476,7 +495,8 @@ function App() {
             onSelectChild={setChildId}
             onAddChore={openNewChore}
             onEditChore={openEditChore}
-            onAddRoutine={() => setDialog("routine")}
+            onAddRoutine={openNewRoutine}
+            onEditRoutine={openEditRoutine}
             onAddChild={() => setDialog("child")}
             onRemoveRoutine={removeRoutine}
             onMarkPaid={markPaid}
@@ -488,11 +508,8 @@ function App() {
       </main>
 
       <nav className="bottom-nav" aria-label="Hovedmeny">
-        <button className={activeTab === "chores" ? "active" : ""} onClick={() => onNav("chores")}>
+        <button className={activeTab === "child" ? "active" : ""} onClick={() => onNav("child")}>
           <ClipboardList size={20} /><span>Oppgaver</span>
-        </button>
-        <button className={activeTab === "routine" ? "active" : ""} onClick={() => onNav("routine")}>
-          <CheckCircle2 size={20} /><span>Hver dag</span>
         </button>
         <button className={activeTab === "parent" ? "active" : ""} onClick={() => onNav("parent")}>
           <Settings2 size={20} /><span>Foreldre</span>
@@ -547,11 +564,28 @@ function App() {
         </Modal>
       )}
       {dialog === "routine" && (
-        <Modal title="Ny basisoppgave" onClose={() => setDialog(null)}>
-          <form className="form-stack" onSubmit={addRoutine}>
-            <p className="form-hint">Basisoppgaven legges til for hver ukedag. Du kan endre dager fra lista.</p>
+        <Modal title={editingRoutineId ? "Rediger basisoppgave" : "Ny basisoppgave"} onClose={() => setDialog(null)}>
+          <form className="form-stack" onSubmit={saveRoutine}>
             <label>Hva skal huskes?<input required autoFocus value={routineTitle} onChange={(event) => setRoutineTitle(event.target.value)} placeholder="F.eks. Henge opp jakka" /></label>
-            <Button type="submit" className="full-button"><Plus size={18} /> Legg til basisoppgave</Button>
+            <fieldset className="child-access">
+              <legend>Hvilke dager?</legend>
+              {weekdays.map((day) => (
+                <label className="access-option" key={day.id}>
+                  <input
+                    type="checkbox"
+                    checked={routineWeekdays.includes(day.id)}
+                    onChange={(event) => setRoutineWeekdays((current) => event.target.checked
+                      ? [...current, day.id].sort((a, b) => a - b)
+                      : current.filter((weekday) => weekday !== day.id))}
+                  />
+                  <span>{day.name}</span>
+                </label>
+              ))}
+            </fieldset>
+            <Button type="submit" className="full-button" disabled={!routineWeekdays.length}>
+              {editingRoutineId ? <Pencil size={17} /> : <Plus size={18} />}
+              {editingRoutineId ? "Lagre endringer" : "Legg til basisoppgave"}
+            </Button>
           </form>
         </Modal>
       )}
@@ -559,12 +593,6 @@ function App() {
         <Modal title="Legg til barn" onClose={() => setDialog(null)}>
           <form className="form-stack" onSubmit={addChild}>
             <label>Barnets navn<input required autoFocus value={childName} onChange={(event) => setChildName(event.target.value)} placeholder="F.eks. Nora" /></label>
-            {cloudEnabled && user && (
-              <>
-                <label>E-post til barnets Firebase-konto <span className="optional">(valgfritt)</span><input type="email" value={childEmail} onChange={(event) => setChildEmail(event.target.value)} placeholder="barn@familien.no" /></label>
-                <label>Passord <span className="optional">(minst 6 tegn)</span><input type="password" minLength={6} value={childPassword} onChange={(event) => setChildPassword(event.target.value)} /></label>
-              </>
-            )}
             <Button type="submit" className="full-button"><Plus size={18} /> Legg til barn</Button>
           </form>
         </Modal>
@@ -596,7 +624,6 @@ function ChildView({
   child,
   earned,
   unpaid,
-  view,
   todayRoutines,
   doneRoutineIds,
   periodCompletions,
@@ -610,7 +637,6 @@ function ChildView({
   child: FamilyState["children"][number] | undefined;
   earned: number;
   unpaid: number;
-  view: "chores" | "routine";
   todayRoutines: Routine[];
   doneRoutineIds: Set<string>;
   periodCompletions: FamilyState["completions"];
@@ -621,9 +647,13 @@ function ChildView({
   onToggleRoutine: (routine: Routine) => void;
 }) {
   const completedToday = periodCompletions.filter(
-    (item) => item.childId === child?.id && dateKey(new Date(item.completedAt)) === dateKey(),
+    (item) => item.childId === child?.id && dateKey(new Date(item.completedAt)) === selectedDate,
   ).length;
-  const todayName = new Intl.DateTimeFormat("nb-NO", { weekday: "long", day: "numeric", month: "long" }).format(new Date(`${selectedDate}T12:00:00`));
+  const selectedDay = dateFromKey(selectedDate);
+  const weekdayName = new Intl.DateTimeFormat("nb-NO", { weekday: "long" }).format(selectedDay);
+  const dateName = new Intl.DateTimeFormat("nb-NO", { day: "numeric", month: "long" }).format(selectedDay);
+  const isToday = selectedDate === dateKey();
+  const sectionTitle = isToday ? "Dagens oppgaver" : `Oppgaver for ${weekdayName.toLowerCase()}`;
   const availableChores = family.chores.filter((chore) =>
     isChoreAvailable(chore, child?.id, family.completions, selectedDate, family.periodStartedAt),
   );
@@ -645,9 +675,20 @@ function ChildView({
             </label>
           </div>
         </div>
-        <div className="date-picker">
-          <p className="today-date">{todayName}</p>
-          <input type="date" aria-label="Velg dag" value={selectedDate} min={dateKey()} max={(() => { const d = new Date(); d.setDate(d.getDate() + 30); return dateKey(d); })()} onChange={(event) => onSelectedDateChange(event.target.value)} />
+        <div className="day-navigation" aria-label="Naviger mellom dager">
+          <button className="day-nav-button" type="button" onClick={() => onSelectedDateChange(shiftDate(selectedDate, -1))} aria-label="Forrige dag">
+            <ChevronLeft size={18} />
+            <span>Forrige dag</span>
+          </button>
+          <button className={`selected-day ${isToday ? "is-today" : ""}`} type="button" onClick={() => isToday ? undefined : onSelectedDateChange(dateKey())} aria-label={isToday ? "I dag" : "Gå til i dag"}>
+            {isToday && <span className="today-label">I dag</span>}
+            <strong>{weekdayName}</strong>
+            <small>{dateName}</small>
+          </button>
+          <button className="day-nav-button" type="button" onClick={() => onSelectedDateChange(shiftDate(selectedDate, 1))} aria-label="Neste dag">
+            <span>Neste dag</span>
+            <ChevronRight size={18} />
+          </button>
         </div>
       </div>
 
@@ -656,55 +697,53 @@ function ChildView({
           <Card className="money-card">
             <div className="money-orbit"><Coins size={27} /></div>
             <div className="money-copy">
-              <span className="eyebrow">Du har tjent denne perioden</span>
+              <span className="eyebrow">Du har tjent</span>
               <strong>{formatMoney(earned)}</strong>
               <span className="money-pending"><span className="pending-dot" /> {formatMoney(unpaid)} venter på utbetaling</span>
             </div>
             <Sparkles className="money-sparkle" size={22} />
           </Card>
 
-          {view === "chores" ? (
-            <section className="section-block">
-              <div className="section-heading">
-                <div><span className="eyebrow">Små steg, stor forskjell</span><h1>Dagens oppgaver</h1></div>
-                <span className="count-badge">{availableChores.length}</span>
-              </div>
-              <div className="chore-list">
-                {availableChores.filter((chore) => chore.schedule !== "always").length ? availableChores.filter((chore) => chore.schedule !== "always").map((chore) => (
-                  <ChoreCard key={chore.id} chore={chore} onComplete={() => onComplete(chore)} />
-                )) : <EmptyState icon="🎉" title="Alt er gjort!" detail="Du er helt rå. Kom tilbake litt senere." />}
-              </div>
-              {availableChores.some((chore) => chore.schedule === "always") && (
-                <div className="always-section">
-                  <div className="section-heading"><div><span className="eyebrow">Når du vil</span><h2>Oppgaver som alltid kan gjøres</h2></div></div>
-                  <div className="chore-list">
-                    {availableChores.filter((chore) => chore.schedule === "always").map((chore) => (
-                      <ChoreCard key={chore.id} chore={chore} onComplete={() => onComplete(chore)} />
-                    ))}
-                  </div>
+          <section className="section-block">
+            <div className="section-heading">
+              <div><span className="eyebrow">En god start og slutt på dagen</span><h1>Basisoppgaver</h1></div>
+              <span className="count-badge">{doneRoutineIds.size}/{todayRoutines.length}</span>
+            </div>
+            <div className="routine-progress">
+              <div className="progress-track"><span style={{ width: `${todayRoutines.length ? doneRoutineIds.size / todayRoutines.length * 100 : 0}%` }} /></div>
+              <span>{todayRoutines.length && doneRoutineIds.size === todayRoutines.length ? "Du klarte alt i dag! ✨" : `${todayRoutines.length - doneRoutineIds.size} småting igjen`}</span>
+            </div>
+            <div className="routine-list">
+              {todayRoutines.length ? todayRoutines.map((routine, index) => (
+                <button className={`routine-card ${doneRoutineIds.has(routine.id) ? "done" : ""}`} key={routine.id} onClick={() => onToggleRoutine(routine)}>
+                  <span className={`routine-check ${doneRoutineIds.has(routine.id) ? "checked" : ""}`}>{doneRoutineIds.has(routine.id) && <Check size={18} />}</span>
+                  <span className="routine-title">{routine.title}</span><span className="routine-emoji">{["🧥", "🎒", "🍎", "🍽️", "👟"][index % 5]}</span>
+                </button>
+              )) : <EmptyState icon="🌈" title="Fridag!" detail="Ingen basisoppgaver for i dag." />}
+            </div>
+          </section>
+
+          <section className="section-block">
+            <div className="section-heading">
+              <div><span className="eyebrow">Små steg, stor forskjell</span><h1>{sectionTitle}</h1></div>
+              <span className="count-badge">{availableChores.length}</span>
+            </div>
+            <div className="chore-list">
+              {availableChores.filter((chore) => chore.schedule !== "always").length ? availableChores.filter((chore) => chore.schedule !== "always").map((chore) => (
+                <ChoreCard key={chore.id} chore={chore} onComplete={() => onComplete(chore)} />
+              )) : <EmptyState icon="🎉" title="Alt er gjort!" detail="Du er helt rå. Kom tilbake litt senere." />}
+            </div>
+            {availableChores.some((chore) => chore.schedule === "always") && (
+              <div className="always-section">
+                <div className="section-heading"><div><span className="eyebrow">Når du vil</span><h2>Oppgaver som alltid kan gjøres</h2></div></div>
+                <div className="chore-list">
+                  {availableChores.filter((chore) => chore.schedule === "always").map((chore) => (
+                    <ChoreCard key={chore.id} chore={chore} onComplete={() => onComplete(chore)} />
+                  ))}
                 </div>
-              )}
-            </section>
-          ) : (
-            <section className="section-block">
-              <div className="section-heading">
-                <div><span className="eyebrow">En god start og slutt på dagen</span><h1>Basisoppgaver</h1></div>
-                <span className="count-badge">{doneRoutineIds.size}/{todayRoutines.length}</span>
               </div>
-              <div className="routine-progress">
-                <div className="progress-track"><span style={{ width: `${todayRoutines.length ? doneRoutineIds.size / todayRoutines.length * 100 : 0}%` }} /></div>
-                <span>{todayRoutines.length && doneRoutineIds.size === todayRoutines.length ? "Du klarte alt i dag! ✨" : `${todayRoutines.length - doneRoutineIds.size} småting igjen`}</span>
-              </div>
-              <div className="routine-list">
-                {todayRoutines.length ? todayRoutines.map((routine, index) => (
-                  <button className={`routine-card ${doneRoutineIds.has(routine.id) ? "done" : ""}`} key={routine.id} onClick={() => onToggleRoutine(routine)}>
-                    <span className={`routine-check ${doneRoutineIds.has(routine.id) ? "checked" : ""}`}>{doneRoutineIds.has(routine.id) && <Check size={18} />}</span>
-                    <span className="routine-title">{routine.title}</span><span className="routine-emoji">{["🧥", "🎒", "🍎", "🍽️", "👟"][index % 5]}</span>
-                  </button>
-                )) : <EmptyState icon="🌈" title="Fridag!" detail="Ingen basisoppgaver for i dag." />}
-              </div>
-            </section>
-          )}
+            )}
+          </section>
         </div>
 
         <aside className="child-side-column">
@@ -719,6 +758,39 @@ function ChildView({
       </div>
     </>
   );
+}
+
+function CompletionImage({ src, alt }: { src: string; alt: string }) {
+  const [imageUrl, setImageUrl] = useState<string | null>(null);
+  const [failed, setFailed] = useState(false);
+
+  useEffect(() => {
+    let active = true;
+    let objectUrl: string | undefined;
+    setImageUrl(null);
+    setFailed(false);
+    void loadCompletionImage(src)
+      .then((loadedUrl) => {
+        if (!active) {
+          if (loadedUrl.startsWith("blob:")) URL.revokeObjectURL(loadedUrl);
+          return;
+        }
+        if (loadedUrl.startsWith("blob:")) objectUrl = loadedUrl;
+        setImageUrl(loadedUrl);
+      })
+      .catch((error: unknown) => {
+        console.error("Kunne ikke hente oppgavebildet.", error);
+        if (active) setFailed(true);
+      });
+    return () => {
+      active = false;
+      if (objectUrl) URL.revokeObjectURL(objectUrl);
+    };
+  }, [src]);
+
+  if (failed) return <span role="img" aria-label="Bildet kunne ikke lastes">⚠️</span>;
+  if (!imageUrl) return null;
+  return <img src={imageUrl} alt={alt} />;
 }
 
 function ChoreCard({ chore, onComplete }: { chore: Chore; onComplete: (chore: Chore, photoUrl?: string) => void }) {
@@ -768,6 +840,7 @@ function ParentView({
   onAddChore,
   onEditChore,
   onAddRoutine,
+  onEditRoutine,
   onAddChild,
   onRemoveRoutine,
   onMarkPaid,
@@ -783,6 +856,7 @@ function ParentView({
   onAddChore: () => void;
   onEditChore: (chore: Chore) => void;
   onAddRoutine: () => void;
+  onEditRoutine: (routine: Routine) => void;
   onAddChild: () => void;
   onRemoveRoutine: (id: string, day: number | "all") => void;
   onMarkPaid: (child: FamilyState["children"][number] | undefined) => void;
@@ -829,7 +903,7 @@ function ParentView({
                 const chore = family.chores.find((entry) => entry.id === item.choreId);
                 return (
                   <Card className="approval-card" key={item.id}>
-                    {item.photoUrl && <img src={item.photoUrl} alt={`Bilde levert for ${chore?.title ?? "oppgaven"}`} />}
+                    {item.photoUrl && <CompletionImage src={item.photoUrl} alt={`Bilde levert for ${chore?.title ?? "oppgaven"}`} />}
                     <div className="approval-copy"><strong>{chore?.title ?? "Oppgave"}</strong><small>{child?.name ?? "Barn"} · {formatMoney(chore?.price ?? 0)}</small></div>
                     <div className="approval-actions">
                       <Button variant="danger" onClick={() => onSetCompletionStatus(item.id, "rejected")}>Avvis</Button>
@@ -905,6 +979,7 @@ function ParentView({
                     <span className="routine-emoji">🌱</span><strong>{routine.title}</strong>
                     <span className="basis-days">{routine.weekdays.map((day) => weekdays.find((item) => item.id === day)?.short).join(" · ")}</span>
                     <div className="basis-controls">
+                      <button className="icon-button" aria-label={`Rediger ${routine.title}`} onClick={() => onEditRoutine(routine)}><Pencil size={16} /></button>
                       <select aria-label={`Fjern ${routine.title} fra en dag`} defaultValue="" onChange={(event) => {
                         if (event.target.value) onRemoveRoutine(routine.id, Number(event.target.value));
                         event.target.value = "";

@@ -1,5 +1,6 @@
 node_modules
 .idea
+.firebaserc
 frontend/dist
 backend/functions/lib
 .env
