@@ -66,7 +66,17 @@ jobs:
         env:
           ACCESS_TOKEN: ${{ steps.auth.outputs.access_token }}
         run: |
-          curl --silent --show-error --fail-with-body \
+          for url in \
+            https://firebase.googleapis.com/v1beta1/projects/husvenn-d4276 \
+            https://firebasestorage.googleapis.com/v1alpha/projects/husvenn-d4276/buckets \
+            https://storage.googleapis.com/storage/v1/b/husvenn-d4276.firebasestorage.app
+          do
+            echo "Checking $url"
+            curl --silent --show-error -w '\nHTTP %{http_code}\n' \
+              -H "Authorization: Bearer $ACCESS_TOKEN" "$url"
+          done
+          echo "Checking Firebase default bucket"
+          curl --silent --show-error --fail-with-body -w '\nHTTP %{http_code}\n' \
             -H "Authorization: Bearer $ACCESS_TOKEN" \
             https://firebasestorage.googleapis.com/v1alpha/projects/husvenn-d4276/defaultBucket
       - name: Install Firebase CLI
