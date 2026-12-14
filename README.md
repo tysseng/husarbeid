@@ -29,7 +29,10 @@ npm run dev --workspace frontend
 Produksjonsoppsettet for `husvenn-d4276`, inkludert konsollsjekkliste,
 tilgangsroller, deploy og kostnadsvarsler, er dokumentert i
 [gcp-and-firebase.md](gcp-and-firebase.md). Vertex AI er valgfritt og er ikke
-aktivert i det nåværende produksjonsoppsettet.
+aktivert i det nåværende produksjonsoppsettet. Etter engangsoppsett av GitHub
+Workload Identity Federation og `VITE_FIREBASE_API_KEY`-repository-variabel
+beskrevet der, deployer en vellykket push til `main` Hosting, Cloud Functions
+og Firestore-/Storage-reglene automatisk.
 
 1. Opprett et Firebase-prosjekt på [Firebase Console](https://console.firebase.google.com/), velg en europeisk region, og oppgrader til Blaze-planen. Cloud Functions og Vertex AI krever fakturering.
 2. Installer Firebase CLI og logg inn: `npm install -g firebase-tools && firebase login`.

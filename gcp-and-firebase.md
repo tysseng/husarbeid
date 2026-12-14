@@ -13,7 +13,7 @@ ressursene på nytt.
 | Fakturering | Aktiv Blaze-konto; belastningskontoen er åpen |
 | Firestore | Native mode, `(default)`, `europe-west1` |
 | Cloud Storage | `husvenn-d4276.firebasestorage.app`, `europe-west1`, privat |
-| Cloud Function | `api`, 2. gen., Node.js 22, `europe-west1`, maks. 5 instanser |
+| Cloud Function | `api`, 2. gen., Node.js 22, `europe-west1`, maks. 1 instans |
 | Function-URL | `https://europe-west1-husvenn-d4276.cloudfunctions.net/api` |
 | Firebase Hosting | `https://husvenn-d4276.web.app` |
 | Google-innlogging | Aktivert |
@@ -38,7 +38,7 @@ Logg inn på [Firebase Console](https://console.firebase.google.com/) og åpne
 4. **Storage**: bekreft bucket `husvenn-d4276.firebasestorage.app`. Den skal
    være privat med uniform bucket-level access og public access prevention.
 5. **Functions**: bekreft at `api` er aktiv i `europe-west1`, med
-   runtime-servicekontoen angitt nedenfor og maks. 5 instanser.
+   runtime-servicekontoen angitt nedenfor og maks. 1 instans.
 6. **Hosting**: bekreft at siste versjon vises på `husvenn-d4276.web.app`.
 7. **Google Cloud Console → Billing**: bekreft at prosjektet fortsatt er koblet
    til en åpen faktureringskonto.
@@ -154,6 +154,104 @@ Etter endring av `backend/functions/.env` må funksjonen deployes på nytt. Hold
 `ALLOWED_ORIGINS` til eksakte produksjonsadresser; localhost skal bare legges til
 midlertidig for lokal utvikling.
 
+## Automatisk deploy fra GitHub
+
+`.github/workflows/ci.yml` bygger på pull requests og deployer automatisk ved
+push til `main`, men deploy-jobben forblir inaktiv til engangsoppsettet under er
+gjort. Den bruker GitHub OIDC og Workload Identity Federation; det skal ikke
+opprettes eller lagres en service-account JSON-nøkkel i GitHub. Pull requests
+får ikke `id-token: write`-tilgang.
+
+### 1. Opprett GitHub-deployidentiteten i GCP
+
+Åpne [Google Cloud Shell](https://console.cloud.google.com/?cloudshell=true) med
+tilgang til prosjektet `husvenn-d4276`. Kjør:
+
+```sh
+PROJECT_ID=husvenn-d4276
+PROJECT_NUMBER=262831309332
+POOL_ID=github-actions
+PROVIDER_ID=github
+DEPLOY_SA=github-deploy@husvenn-d4276.iam.gserviceaccount.com
+
+gcloud config set project "$PROJECT_ID"
+gcloud services enable iamcredentials.googleapis.com sts.googleapis.com
+gcloud iam service-accounts create github-deploy \
+  --display-name="GitHub Actions Firebase deploy"
+gcloud iam workload-identity-pools create "$POOL_ID" \
+  --location=global \
+  --display-name="GitHub Actions"
+gcloud iam workload-identity-pools providers create-oidc "$PROVIDER_ID" \
+  --location=global \
+  --workload-identity-pool="$POOL_ID" \
+  --issuer-uri="https://token.actions.githubusercontent.com" \
+  --attribute-mapping="google.subject=assertion.sub,attribute.repository=assertion.repository,attribute.ref=assertion.ref" \
+  --attribute-condition="assertion.repository == 'tysseng/husarbeid' && assertion.ref == 'refs/heads/main'"
+gcloud iam service-accounts add-iam-policy-binding "$DEPLOY_SA" \
+  --role="roles/iam.workloadIdentityUser" \
+  --member="principalSet://iam.googleapis.com/projects/$PROJECT_NUMBER/locations/global/workloadIdentityPools/$POOL_ID/attribute.repository/tysseng/husarbeid"
+```
+
+Gi deploy-tjenestekontoen prosjektroller for funksjon, Hosting og regler:
+
+```sh
+for role in \
+  roles/cloudfunctions.admin \
+  roles/run.admin \
+  roles/eventarc.admin \
+  roles/cloudbuild.builds.editor \
+  roles/artifactregistry.admin \
+  roles/serviceusage.serviceUsageConsumer \
+  roles/firebasehosting.admin \
+  roles/firebaserules.admin
+do
+  gcloud projects add-iam-policy-binding "$PROJECT_ID" \
+    --member="serviceAccount:$DEPLOY_SA" \
+    --role="$role"
+done
+```
+
+Tillat samme deploy-identitet å bruke **bare** funksjonens runtime-tjenestekonto:
+
+```sh
+gcloud iam service-accounts add-iam-policy-binding \
+  husvenn-runtime@husvenn-d4276.iam.gserviceaccount.com \
+  --project="$PROJECT_ID" \
+  --member="serviceAccount:$DEPLOY_SA" \
+  --role="roles/iam.serviceAccountUser"
+```
+
+Dette gir GitHub-deploykontoen deploy-tilgang i prosjektet, men ikke tilgang til
+å lese eller endre familiens Firestore-data eller Storage-objekter. Begrens
+leverandøren til dette repoet og `main`; ikke fjern
+`--attribute-condition` eller utvid den til pull requests.
+
+### 2. Legg Firebase web API-nøkkelen i GitHub
+
+I GitHub åpner du repoet `tysseng/husarbeid` → **Settings → Secrets and variables
+→ Actions → Variables → New repository variable**. Opprett:
+
+| Name | Value |
+|---|---|
+| `VITE_FIREBASE_API_KEY` | `apiKey` fra Firebase Console → **Project settings → General → Your apps → web app** |
+
+Dette er offentlig web-app-konfigurasjon som bygges inn i nettleseren, ikke en
+hemmelighet. Ikke legg en service-account-nøkkel eller annen privat legitimasjon
+i GitHub Variables eller Secrets.
+
+### 3. Test og bruk deploy
+
+Etter at workflow-filen og eventuelle ventende endringer er pushet til `main`,
+åpner du GitHub → **Actions → Build and deploy**. `build` må lykkes før `deploy`
+starter. Deploy-jobben publiserer frontend til Hosting og funksjonen pluss
+Firestore-/Storage-regler til prosjektet. Senere push til `main` gjør det samme.
+Pull request kjører bare byggesjekken, ikke produksjonsdeploy.
+
+Hvis første deploy stopper på IAM-permission, les den eksplisitte manglende
+rollen i Actions-loggen og gi bare den rollen til `github-deploy` etter å ha
+kontrollert at den hører til deploy-operasjonen. Ikke bruk `Owner` eller
+`Editor` som snarvei.
+
 ## Sikkerhetsmodell og funksjonsbegrensninger
 
 - Google ID-token verifiseres på hvert API-kall, inkludert kontroll av tilbakekalte
@@ -181,7 +279,7 @@ kan koste selv om databasen er liten.
 
 Sett et budsjett og varsler i **Google Cloud Console → Billing → Budgets &
 alerts**. Et budsjett varsler, men stopper ikke automatisk forbruk. Følg med på
-Billing reports etter første bruk og regelmessig. Maks. 5 funksjonsinstanser
+Billing reports etter første bruk og regelmessig. Maks. 1 funksjonsinstans
 begrenser samtidighet, men er ikke en kostnadsgrense. Artifact Registry har en
 oppryddingspolicy som fjerner containerbilder etter én dag; ikke slett repository
 eller funksjonsressurser manuelt for å forsøke å styre regningen.

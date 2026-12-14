@@ -222,6 +222,6 @@ app.use((error: unknown, _req: Request, res: Response, _next: NextFunction) => {
 
 export const api = onRequest({
   region: "europe-west1",
-  maxInstances: 5,
+  maxInstances: 1,
   serviceAccount: runtimeServiceAccount,
 }, app);
