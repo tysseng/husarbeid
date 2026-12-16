@@ -3,6 +3,7 @@
   "short_name": "Husvenn",
   "description": "Husarbeid og lommepenger for hele familien.",
   "start_url": "./",
+  "display_override": ["fullscreen", "standalone"],
   "display": "standalone",
   "background_color": "#f6f7f2",
   "theme_color": "#f6f7f2",

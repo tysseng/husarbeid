@@ -5,6 +5,7 @@ import {
   ClipboardList,
   Cloud,
   Copy,
+  Download,
   History,
   House,
   LogIn,
@@ -51,6 +52,11 @@ import { useChildLogin } from "./useChildLogin";
 import { useFamilyState } from "./useFamilyState";
 import { Button, Card, Modal } from "./ui";
 
+interface BeforeInstallPromptEvent extends Event {
+  prompt: () => Promise<void>;
+  userChoice: Promise<{ outcome: "accepted" | "dismissed"; platform: string }>;
+}
+
 function App() {
   const [view, setView] = useState<View>("parent");
   const [childId, setChildId] = useState("");
@@ -85,6 +91,8 @@ function App() {
   const [familyInviteCode, setFamilyInviteCode] = useState("");
   const [childLoginUrl, setChildLoginUrl] = useState("");
   const [childLoginName, setChildLoginName] = useState("");
+  const [installPrompt, setInstallPrompt] = useState<BeforeInstallPromptEvent | null>(null);
+  const [appInstalled, setAppInstalled] = useState(() => window.matchMedia("(display-mode: standalone)").matches);
   const parentProfilePromptedFor = useRef<string | null>(null);
   const notify = useCallback((message: string) => setNotice(message), []);
   const { status: childLoginStatus, message: childLoginMessage } = useChildLogin(redeemChildLoginLink, notify);
@@ -205,6 +213,24 @@ function App() {
     const timer = window.setTimeout(() => setNotice(""), 3800);
     return () => window.clearTimeout(timer);
   }, [notice]);
+
+  useEffect(() => {
+    const handleInstallPrompt = (event: Event) => {
+      event.preventDefault();
+      setInstallPrompt(event as BeforeInstallPromptEvent);
+    };
+    const handleAppInstalled = () => {
+      setAppInstalled(true);
+      setInstallPrompt(null);
+      notify("Husvenn er lagt til på hjem-skjermen.");
+    };
+    window.addEventListener("beforeinstallprompt", handleInstallPrompt);
+    window.addEventListener("appinstalled", handleAppInstalled);
+    return () => {
+      window.removeEventListener("beforeinstallprompt", handleInstallPrompt);
+      window.removeEventListener("appinstalled", handleAppInstalled);
+    };
+  }, [notify]);
 
   useEffect(() => {
     if (account?.role !== "child" || !user || !("Notification" in window)
@@ -600,6 +626,27 @@ function App() {
     setView(nextRole);
   }
 
+  async function addToHomeScreen() {
+    if (!installPrompt) {
+      const isIos = /iphone|ipad|ipod/i.test(navigator.userAgent);
+      notify(isIos
+        ? "Trykk på Del-knappen i Safari og velg «Legg til på Hjem-skjerm»."
+        : "Åpne nettlesermenyen og velg «Installer app» eller «Legg til på startskjermen».");
+      return;
+    }
+
+    try {
+      await installPrompt.prompt();
+      const { outcome } = await installPrompt.userChoice;
+      setInstallPrompt(null);
+      if (outcome === "accepted") {
+        setAppInstalled(true);
+      }
+    } catch (error: unknown) {
+      notify(error instanceof Error ? `Kunne ikke legge til Husvenn: ${error.message}` : "Kunne ikke legge til Husvenn.");
+    }
+  }
+
   const activeTab: View = account?.role === "child" ? "child" : view;
   const onNav = (nextView: View) => {
     if (account?.role !== "child") setView(nextView);
@@ -662,6 +709,11 @@ function App() {
           <span>husvenn<span className="brand-period">.</span></span>
         </div>
         <div className="topbar-actions">
+          {!appInstalled && (
+            <button className="sync-chip install-chip" title="Legg på hjem-skjerm" aria-label="Legg på hjem-skjerm" onClick={() => void addToHomeScreen()}>
+              <Download size={15} /><span>Legg på hjem-skjerm</span>
+            </button>
+          )}
           <button className="sync-chip" title={account?.role === "child" ? "Slå på pushvarsler om utbetaling" : "Slå på påminnelser"} onClick={() => {
             const enable = account?.role === "child" ? registerPayoutPush(true) : enableNotifications();
             void enable.then(() => notify("Varsler er slått på.")).catch((error: unknown) => notify(error instanceof Error ? error.message : "Kunne ikke slå på varsler."));

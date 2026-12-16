@@ -71,7 +71,7 @@ export function ChildView({
   const progressPraise = completedCount >= 8
     ? { title: "Helt fantastisk!", detail: "For en imponerende innsats – du er en skikkelig superstjerne!" }
     : completedCount >= 5
-      ? { title: "Fem stjerner til deg!", detail: "Så mange oppgaver! Du har virkelig stått på i dag." }
+      ? { title: "Utrolig!", detail: "Så mange oppgaver! Du har virkelig stått på i dag." }
       : completedCount >= 3
         ? { title: "For en innsats!", detail: "Du er godt i gang – dette er skikkelig bra jobbet." }
         : completedCount > 0
