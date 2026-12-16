@@ -29,12 +29,10 @@ import {
 } from "lucide-react";
 import type { User } from "firebase/auth";
 import { cloudEnabled, generateChoreImage, loadCompletionImage, loadFamily, saveFamily, signInParent, signOutParent, uploadCompletionImage, watchUser } from "./cloud";
-import { initialState } from "./seed";
 import { formatChoreDate, getRecurrenceWindow, isChoreAvailable, recurrenceLabel } from "./choreSchedule";
 import type { Chore, FamilyState, Routine, ThemeName } from "./types";
 import { Avatar, Button, Card, EmptyState, Modal } from "./ui";
 
-const storageKey = "husvenn-family-state";
 const emptyFamily: FamilyState = {
   children: [],
   chores: [],
@@ -76,16 +74,6 @@ function emptyChoreForm(): ChoreForm {
     assignedChildIds: [],
     schedule: "daily",
   };
-}
-
-function readSavedState(): FamilyState {
-  try {
-    const stored = localStorage.getItem(storageKey);
-    return stored ? { ...initialState, ...JSON.parse(stored) as Partial<FamilyState> } : initialState;
-  } catch (error) {
-    console.error("Kunne ikke lese demodata fra denne enheten.", error);
-    return initialState;
-  }
 }
 
 function formatMoney(value: number) {
@@ -144,13 +132,16 @@ async function resizeImage(file: File, maxSize = 1280): Promise<string> {
 }
 
 function App() {
-  const [family, setFamily] = useState<FamilyState>(readSavedState);
-  const [role, setRole] = useState<Role>("child");
+  const [family, setFamily] = useState<FamilyState>(emptyFamily);
+  const [role, setRole] = useState<Role>("parent");
   const [childId, setChildId] = useState(family.children[0]?.id ?? "");
   const [dialog, setDialog] = useState<Dialog>(null);
   const [user, setUser] = useState<User | null>(null);
   const [selectedDate, setSelectedDate] = useState(dateKey());
+  const [authChecked, setAuthChecked] = useState(false);
   const [cloudReady, setCloudReady] = useState(false);
+  const [cloudError, setCloudError] = useState("");
+  const [loadAttempt, setLoadAttempt] = useState(0);
   const [notice, setNotice] = useState("");
   const [choreForm, setChoreForm] = useState<ChoreForm>(emptyChoreForm);
   const [editingChoreId, setEditingChoreId] = useState<string | null>(null);
@@ -186,29 +177,36 @@ function App() {
       .reduce((sum, item) => sum + (family.chores.find((chore) => chore.id === item.choreId)?.price ?? 0), 0)
     : 0;
 
-  useEffect(() => watchUser((nextUser) => {
-    setUser(nextUser);
-    setCloudReady(false);
-    if (!nextUser) {
-      setFamily(readSavedState());
-      setCloudReady(true);
-      return;
-    }
-    void loadFamily()
-      .then((saved) => setFamily(saved ?? emptyFamily))
-      .then(() => setCloudReady(true))
-      .catch((error: unknown) => {
-        setNotice(error instanceof Error ? error.message : "Kunne ikke hente data.");
-        setCloudReady(true);
-      });
-  }), []);
+  useEffect(() => {
+    let active = true;
+    let generation = 0;
+    const unsubscribe = watchUser((nextUser) => {
+      const currentGeneration = ++generation;
+      setUser(nextUser);
+      setAuthChecked(true);
+      setCloudReady(false);
+      setCloudError("");
+      setFamily(emptyFamily);
+      setDialog(null);
+      if (!nextUser) return;
+      void loadFamily()
+        .then((saved) => {
+          if (!active || currentGeneration !== generation) return;
+          setFamily(saved ?? { ...emptyFamily, periodStartedAt: new Date().toISOString() });
+          setCloudReady(true);
+        })
+        .catch((error: unknown) => {
+          if (!active || currentGeneration !== generation) return;
+          setCloudError(error instanceof Error ? error.message : "Kunne ikke hente data.");
+        });
+    });
+    return () => {
+      active = false;
+      unsubscribe();
+    };
+  }, [loadAttempt]);
 
   useEffect(() => {
-    try {
-      localStorage.setItem(storageKey, JSON.stringify(family));
-    } catch (error) {
-      console.error("Kunne ikke lagre demodata på denne enheten.", error);
-    }
     if (!user || !cloudReady) return;
     window.clearTimeout(saveTimer.current);
     saveTimer.current = window.setTimeout(() => {
@@ -441,6 +439,40 @@ function App() {
   const activeTab = role;
   const onNav = (nextRole: Role) => setRole(nextRole);
 
+  if (!cloudEnabled || !authChecked || !user || !cloudReady) {
+    return (
+      <div className="app">
+        <main className="login-page">
+          <Card className="login-card">
+            <span className="brand-mark"><House size={19} strokeWidth={2.5} /></span>
+            <h1>Velkommen til Husvenn</h1>
+            {!cloudEnabled ? (
+              <p>Firebase er ikke konfigurert. Sett miljøvariablene for frontend og bygg appen på nytt.</p>
+            ) : !authChecked ? (
+              <p>Sjekker innlogging …</p>
+            ) : !user ? (
+              <>
+                <p>Logg inn med Google for å åpne familien din.</p>
+                <Button onClick={() => void signInParent().catch((error: unknown) => notify(error instanceof Error ? error.message : "Innlogging feilet."))}>
+                  <LogIn size={17} /> Logg inn med Google
+                </Button>
+              </>
+            ) : cloudError ? (
+              <>
+                <p role="alert">Kunne ikke hente familien: {cloudError}</p>
+                <Button onClick={() => setLoadAttempt((attempt) => attempt + 1)}>Prøv igjen</Button>
+                <button className="sync-chip" onClick={() => void signOutParent().catch((error: unknown) => notify(error instanceof Error ? error.message : "Kunne ikke logge ut."))}>Logg ut</button>
+              </>
+            ) : (
+              <p>Henter familien din …</p>
+            )}
+          </Card>
+        </main>
+        {notice && <div className="toast" role="status">{notice}<button onClick={() => setNotice("")} aria-label="Lukk melding"><X size={15} /></button></div>}
+      </div>
+    );
+  }
+
   return (
     <div className={`app theme-${family.theme}`}>
       <header className="topbar">
@@ -452,17 +484,9 @@ function App() {
           <button className="sync-chip" title="Slå på pushvarsler" onClick={() => void enableNotifications().catch((error: unknown) => notify(error instanceof Error ? error.message : "Kunne ikke slå på varsler."))}>
             <Bell size={15} /><span>Varsler</span>
           </button>
-          {cloudEnabled ? (
-            user ? (
-              <button className="sync-chip" onClick={() => void signOutParent()} title="Logg ut">
-                <Cloud size={15} /> <span>{user.displayName?.split(" ")[0] ?? "Synkronisert"}</span><LogOut size={14} />
-              </button>
-            ) : (
-              <button className="sync-chip" onClick={() => void signInParent().catch((error: unknown) => notify(error instanceof Error ? error.message : "Innlogging feilet."))}>
-                <LogIn size={15} /><span>Logg inn</span>
-              </button>
-            )
-          ) : <span className="demo-pill"><span /> DEMO</span>}
+          <button className="sync-chip" onClick={() => void signOutParent().catch((error: unknown) => notify(error instanceof Error ? error.message : "Kunne ikke logge ut."))} title="Logg ut">
+            <Cloud size={15} /> <span>{user.displayName?.split(" ")[0] ?? "Innlogget"}</span><LogOut size={14} />
+          </button>
           <div className="role-switch" aria-label="Velg visning">
             <button className={role === "child" ? "selected" : ""} onClick={() => switchRole("child")}>Barn</button>
             <button className={role === "parent" ? "selected" : ""} onClick={() => switchRole("parent")}>Forelder</button>
@@ -613,8 +637,7 @@ function App() {
       )}
 
       {notice && <div className="toast" role="status">{notice}<button onClick={() => setNotice("")} aria-label="Lukk melding"><X size={15} /></button></div>}
-      {cloudEnabled && !user && <div className="cloud-note"><Cloud size={15} /> Endringene lagres bare på denne enheten i demomodus.</div>}
-      {cloudEnabled && user && <div className="cloud-note cloud-live"><Cloud size={15} /> Synkronisert med familien din</div>}
+      <div className="cloud-note cloud-live"><Cloud size={15} /> Tilkoblet familien din</div>
     </div>
   );
 }

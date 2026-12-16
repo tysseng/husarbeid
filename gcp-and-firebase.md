@@ -313,6 +313,9 @@ kontrollert at den hører til deploy-operasjonen. Ikke bruk `Owner` eller
   token. Kontoer med `role: child` avvises av foreldre-API-et.
 - «Barnemodus» i appen er bare en visning, ikke en separat konto eller
   sikkerhetsgrense. Ikke bruk den som tilgangskontroll mellom barn og foreldre.
+- Appen krever Google-innlogging og tilgjengelig backend; det finnes ingen
+  lokal demomodus. Første innlogging oppretter foreldrekontoen automatisk, og
+  barn legges til som profiler i foreldrevisningen.
 - Familie-state lagres på backend per innlogget Firebase UID. Firestore-regler
   blokkerer klientskriving og -lesing.
 - Fullføringsbilder lagres privat. Storage-reglene nekter direkte klienttilgang;
