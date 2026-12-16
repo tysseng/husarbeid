@@ -323,13 +323,13 @@ button:focus-visible, input:focus-visible, select:focus-visible { outline: 3px s
 }
 @media (max-width: 560px) {
   .app { padding-bottom: calc(79px + env(safe-area-inset-bottom)); }
-  .topbar { height: 61px; padding: 0 14px; }
+  .topbar { height: auto; min-height: 61px; padding: 10px 14px; flex-wrap: wrap; gap: 10px; }
   .brand { gap: 8px; font-size: 17px; }
   .brand-mark { width: 31px; height: 31px; border-radius: 11px; }
-  .topbar-actions { gap: 8px; }
+  .topbar-actions { width: 100%; gap: 8px; flex-wrap: wrap; }
   .sync-chip { min-height: 34px; height: 34px; padding: 0 9px; }
   .sync-chip span { display: none; }
-  .install-chip span { display: none; }
+  .install-chip span { display: inline; }
   .role-switch button { min-height: 30px; padding: 0 9px; font-size: 10px; }
   .main-content { padding: 23px 15px 26px; }
   .child-greeting { margin: 0 0 20px; }

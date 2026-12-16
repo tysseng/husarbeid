@@ -3,7 +3,6 @@ import {
   Bell,
   Check,
   ClipboardList,
-  Cloud,
   Copy,
   Download,
   History,
@@ -13,6 +12,7 @@ import {
   Pencil,
   Plus,
   Settings2,
+  UserRound,
   UserPlus,
   Users,
   X,
@@ -35,7 +35,7 @@ import {
   saveFamily,
   signInChild,
   signInParent,
-  signOutParent,
+  signOutUser,
   updateParentName,
   watchUser,
   type AccountInfo,
@@ -92,7 +92,7 @@ function App() {
   const [childLoginUrl, setChildLoginUrl] = useState("");
   const [childLoginName, setChildLoginName] = useState("");
   const [installPrompt, setInstallPrompt] = useState<BeforeInstallPromptEvent | null>(null);
-  const [appInstalled, setAppInstalled] = useState(() => window.matchMedia("(display-mode: standalone)").matches);
+  const [showInstallHelp, setShowInstallHelp] = useState(false);
   const parentProfilePromptedFor = useRef<string | null>(null);
   const notify = useCallback((message: string) => setNotice(message), []);
   const { status: childLoginStatus, message: childLoginMessage } = useChildLogin(redeemChildLoginLink, notify);
@@ -220,7 +220,6 @@ function App() {
       setInstallPrompt(event as BeforeInstallPromptEvent);
     };
     const handleAppInstalled = () => {
-      setAppInstalled(true);
       setInstallPrompt(null);
       notify("Husvenn er lagt til på hjem-skjermen.");
     };
@@ -628,24 +627,36 @@ function App() {
 
   async function addToHomeScreen() {
     if (!installPrompt) {
-      const isIos = /iphone|ipad|ipod/i.test(navigator.userAgent);
-      notify(isIos
-        ? "Trykk på Del-knappen i Safari og velg «Legg til på Hjem-skjerm»."
-        : "Åpne nettlesermenyen og velg «Installer app» eller «Legg til på startskjermen».");
+      setShowInstallHelp(true);
       return;
     }
 
+    setInstallPrompt(null);
     try {
       await installPrompt.prompt();
-      const { outcome } = await installPrompt.userChoice;
-      setInstallPrompt(null);
-      if (outcome === "accepted") {
-        setAppInstalled(true);
-      }
+      await installPrompt.userChoice;
     } catch (error: unknown) {
       notify(error instanceof Error ? `Kunne ikke legge til Husvenn: ${error.message}` : "Kunne ikke legge til Husvenn.");
     }
   }
+
+  const installButton = (
+    <button className="sync-chip install-chip" title="Legg på hjem-skjerm" onClick={() => void addToHomeScreen()}>
+      <Download size={15} /><span>Legg på hjem-skjerm</span>
+    </button>
+  );
+  const installHelp = showInstallHelp && (
+    <Modal title="Legg på hjem-skjerm" onClose={() => setShowInstallHelp(false)}>
+      {/iphone|ipad|ipod/i.test(navigator.userAgent) || (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1) ? (
+        <p>Trykk på Del-knappen i nettleseren, velg «Legg til på Hjem-skjerm» og trykk på «Legg til».</p>
+      ) : (
+        <p>Åpne nettlesermenyen og velg «Installer app» eller «Legg til på startskjermen». I Safari på Mac velger du Arkiv og deretter «Legg til i Dock».</p>
+      )}
+      <Button onClick={() => setShowInstallHelp(false)}>OK</Button>
+    </Modal>
+  );
+  const signOut = () => void signOutUser().catch((error: unknown) =>
+    notify(error instanceof Error ? error.message : "Kunne ikke logge ut."));
 
   const activeTab: View = account?.role === "child" ? "child" : view;
   const onNav = (nextView: View) => {
@@ -687,15 +698,15 @@ function App() {
                 <Button onClick={() => cloudError
                   ? setLoadAttempt((attempt) => attempt + 1)
                   : void familyState.retry()}>Prøv igjen</Button>
-                {account?.role !== "child" && (
-                  <button className="sync-chip" onClick={() => void signOutParent().catch((error: unknown) => notify(error instanceof Error ? error.message : "Kunne ikke logge ut."))}>Logg ut</button>
-                )}
+                <button className="sync-chip" onClick={signOut}>Logg ut</button>
               </>
             ) : (
               <p>Henter familien din …</p>
             )}
+            {installButton}
           </Card>
         </main>
+        {installHelp}
         {notice && <div className="toast" role="status">{notice}<button onClick={() => setNotice("")} aria-label="Lukk melding"><X size={15} /></button></div>}
       </div>
     );
@@ -709,26 +720,16 @@ function App() {
           <span>husvenn<span className="brand-period">.</span></span>
         </div>
         <div className="topbar-actions">
-          {!appInstalled && (
-            <button className="sync-chip install-chip" title="Legg på hjem-skjerm" aria-label="Legg på hjem-skjerm" onClick={() => void addToHomeScreen()}>
-              <Download size={15} /><span>Legg på hjem-skjerm</span>
-            </button>
-          )}
+          {installButton}
           <button className="sync-chip" title={account?.role === "child" ? "Slå på pushvarsler om utbetaling" : "Slå på påminnelser"} onClick={() => {
             const enable = account?.role === "child" ? registerPayoutPush(true) : enableNotifications();
             void enable.then(() => notify("Varsler er slått på.")).catch((error: unknown) => notify(error instanceof Error ? error.message : "Kunne ikke slå på varsler."));
           }}>
             <Bell size={15} /><span>Varsler</span>
           </button>
-          {account?.role === "child" ? (
-            <div className="sync-chip" aria-label="Innlogget barn">
-              <Cloud size={15} /> <span>{selectedChild?.name ?? "Innlogget"}</span>
-            </div>
-          ) : (
-            <button className="sync-chip" onClick={() => void signOutParent().catch((error: unknown) => notify(error instanceof Error ? error.message : "Kunne ikke logge ut."))} title="Logg ut">
-              <Cloud size={15} /> <span>{parentDisplayName.split(" ")[0] || "Innlogget"}</span><LogOut size={14} />
-            </button>
-          )}
+          <button className="sync-chip" onClick={signOut} title="Logg ut" aria-label="Logg ut">
+            <UserRound size={15} /> <span>{account?.role === "child" ? selectedChild?.name ?? "Innlogget" : parentDisplayName.split(" ")[0] || "Innlogget"}</span><LogOut size={14} />
+          </button>
           {account?.role !== "child" && (
             <div className="role-switch" aria-label="Velg visning">
               <button className={activeTab === "child" ? "selected" : ""} onClick={() => switchRole("child")}>Barn</button>
@@ -738,6 +739,7 @@ function App() {
         </div>
       </header>
 
+      {installHelp}
       <main className="main-content">
         {account?.role === "child" && <PayoutNotifications key={user.uid} userId={user.uid} onError={notify} />}
         {activeTab === "child" ? (

@@ -92,7 +92,7 @@ export async function redeemChildLoginLink(familyUid: string, childId: string, t
   await signInWithCustomToken(auth, result.customToken);
 }
 
-export async function signOutParent(): Promise<void> {
+export async function signOutUser(): Promise<void> {
   if (auth) await signOut(auth);
 }
 
