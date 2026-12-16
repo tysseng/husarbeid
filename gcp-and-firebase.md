@@ -240,20 +240,19 @@ Actions. En tidligere `Service Account User`-tildeling til deployerens
 Google-konto (`tysseng@gmail.com`) eller på `husvenn-runtime` gir ikke GitHub
 identiteten `ActAs` på `husvenn-d4276@appspot.gserviceaccount.com`.
 
-Den eksisterende funksjonen bygges med Compute Engine-standardkontoen.
-Funksjonsdeploy krever derfor også `Service Account User` på denne kontoen:
+Funksjonen bygges av den dedikerte tjenestekontoen
+`husvenn-build@husvenn-d4276.iam.gserviceaccount.com`. Den har bare
+`roles/logging.logWriter` på prosjektet, `roles/storage.objectViewer` på
+`gcf-v2-sources-262831309332-europe-west1` og `roles/artifactregistry.writer`
+på `gcf-artifacts` i `europe-west1`. GitHub-deploykontoen har
+`roles/iam.serviceAccountUser` på byggkontoen, ikke på Compute
+Engine-standardkontoen.
 
-```sh
-gcloud iam service-accounts add-iam-policy-binding \
-  262831309332-compute@developer.gserviceaccount.com \
-  --project="$PROJECT_ID" \
-  --member="serviceAccount:$DEPLOY_SA" \
-  --role="roles/iam.serviceAccountUser"
-```
-
-Standardkontoen har for tiden prosjektrollen `Editor`. Tilgangen til å kjøre
-bygg med denne kontoen er dermed vid; bruk en egen byggkonto med færre
-rettigheter dersom tilgangene skal strammes inn.
+Byggkontoen er satt på den eksisterende funksjonens `buildConfig.serviceAccount`
+via Cloud Functions API. Firebase CLI bevarer innstillingen ved oppdatering av
+den eksisterende funksjonen, men konfigurerer den ikke selv ved opprettelse:
+ved gjenoppretting av en slettet funksjon må byggkontoen settes opp igjen før
+standardkontoens tilgang fjernes.
 
 Firebase CLI trenger også `storage.buckets.get` på selve Storage-bucketen for å
 finne standardbucketen. Dette er satt opp med en egendefinert rolle som bare
@@ -276,7 +275,9 @@ Det kan ta litt tid før en ny rolle kan tildeles.
 
 Deploykontoen har ikke direkte IAM-tilgang til å lese eller endre familiens
 Firestore-data eller Storage-objekter. Den kan likevel deploye kode som kjører
-som runtime-kontoen, og må derfor behandles som sensitiv tilgang. Begrens
+som runtime-kontoen og har `Service Account User` på App Engine-standardkontoen,
+som har prosjektrollen `Editor`. Deployidentiteten må derfor fortsatt behandles
+som sensitiv tilgang. Begrens
 leverandøren til dette repoet og `main`; ikke fjern
 `--attribute-condition` eller utvid den til pull requests.
 
