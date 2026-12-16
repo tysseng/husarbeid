@@ -37,6 +37,7 @@ export interface Completion {
   choreId: string;
   completedAt: string;
   paid: boolean;
+  paidAt?: string;
   status?: "pending" | "approved" | "rejected";
   photoUrl?: string;
 }

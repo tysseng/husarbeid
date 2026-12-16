@@ -35,6 +35,7 @@ interface ParentViewProps {
   onRestartPeriod: () => void;
   onChangeTheme: () => void;
   onSetCompletionStatus: (id: string, status: "approved" | "rejected") => void;
+  onOpenHistory: () => void;
 }
 
 export function ParentView({
@@ -54,6 +55,7 @@ export function ParentView({
   onRestartPeriod,
   onChangeTheme,
   onSetCompletionStatus,
+  onOpenHistory,
 }: ParentViewProps) {
   const activeChores = family.chores.filter((chore) => !chore.archived);
   const childItems = family.children.map((child) => {
@@ -61,8 +63,13 @@ export function ParentView({
       (check) => check.childId === child.id && check.date === dateKey() && check.done,
     );
     const done = todayRoutines.filter((routine) => todayRoutinesForChild.some((check) => check.routineId === routine.id)).length;
-    const pending = periodCompletions
-      .filter((item) => item.childId === child.id && !item.paid)
+    const pending = family.completions
+      .filter((item) =>
+        item.childId === child.id
+        && !item.paid
+        && item.status !== "pending"
+        && item.status !== "rejected",
+      )
       .reduce((sum, item) => sum + (family.chores.find((chore) => chore.id === item.choreId)?.price ?? 0), 0);
     return { child, done, routinesCount: todayRoutines.length, pending };
   });
@@ -82,7 +89,7 @@ export function ParentView({
       ) : (
         <>
           <section className="section-block parent-section">
-            <div className="section-heading"><h2>Til godkjenning</h2><span className="count-badge">{periodCompletions.length ? family.completions.filter((item) => item.status === "pending").length : 0}</span></div>
+            <div className="section-heading"><h2>Til godkjenning</h2><span className="count-badge">{family.completions.filter((item) => item.status === "pending").length}</span></div>
             <div className="approval-list">
               {family.completions.filter((item) => item.status === "pending").map((item) => {
                 const child = family.children.find((entry) => entry.id === item.childId);
@@ -101,17 +108,6 @@ export function ParentView({
               {!family.completions.some((item) => item.status === "pending") && <Card><EmptyState icon="✅" title="Ingen oppgaver venter" detail="Alt som er registrert er behandlet." /></Card>}
             </div>
           </section>
-          {family.completions.some((item) => item.status === "rejected") && (
-            <section className="section-block parent-section">
-              <div className="section-heading"><h2>Avviste oppgaver</h2></div>
-              <div className="rejected-list">
-                {family.completions.filter((item) => item.status === "rejected").map((item) => {
-                  const chore = family.chores.find((entry) => entry.id === item.choreId);
-                  return <Card className="rejected-item" key={item.id}><span>{chore?.title ?? "Oppgave"}</span><strong>− {formatMoney(chore?.price ?? 0)}</strong></Card>;
-                })}
-              </div>
-            </section>
-          )}
           <section className="section-block parent-section">
             <div className="section-heading"><h2>Barna dine</h2><span className="section-caption"><span className="green-dot" /> Alle oppgaver gjort = grønt</span></div>
             <div className="children-grid">
@@ -139,7 +135,13 @@ export function ParentView({
             </Card>
 
             <Card className="parent-panel">
-              <div className="panel-heading"><h2>Sist utførte oppgaver</h2><Sparkles size={20} /></div>
+              <div className="panel-heading">
+                <h2>Sist utførte oppgaver</h2>
+                <div className="activity-heading-actions">
+                  <Button variant="soft" onClick={onOpenHistory}>Se alle</Button>
+                  <Sparkles size={20} />
+                </div>
+              </div>
               {recent.length ? (
                 <div className="activity-list">
                   {recent.map((item) => {

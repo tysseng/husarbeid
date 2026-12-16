@@ -202,6 +202,8 @@ button:focus-visible, input:focus-visible, select:focus-visible { outline: 3px s
 .parent-columns { display: grid; grid-template-columns: .8fr 1.2fr; gap: 15px; margin-top: 18px; align-items: stretch; }
 .parent-panel { padding: 20px; min-width: 0; }
 .panel-heading { display: flex; justify-content: space-between; align-items: center; color: var(--accent); }
+.activity-heading-actions { display: flex; align-items: center; gap: 10px; }
+.activity-heading-actions .button { min-height: 34px; padding: 0 11px; font-size: 10px; }
 .select-label { display: flex; flex-direction: column; gap: 6px; margin-top: 17px; font-size: 10px; color: var(--muted); font-weight: 700; }
 .select-label select { width: 100%; height: 39px; border: 1px solid var(--line); border-radius: 10px; padding: 0 10px; color: var(--ink); background: #fff; font-size: 12px; }
 .payout-amount { display: flex; flex-direction: column; gap: 2px; margin: 14px 0; padding: 13px; border-radius: 13px; background: var(--accent-pale); }
@@ -215,6 +217,30 @@ button:focus-visible, input:focus-visible, select:focus-visible { outline: 3px s
 .activity-item strong span { color: var(--muted); font-weight: 400; }
 .activity-item small { color: #a0a9a2; font-size: 9px; }
 .activity-price { color: var(--accent-dark); font-size: 10px; font-weight: 700; }
+.history-heading { display: flex; justify-content: space-between; align-items: center; color: var(--accent); }
+.history-heading h1 { margin: 4px 0 0; font: 800 29px Manrope, sans-serif; letter-spacing: -.8px; color: var(--ink); }
+.history-heading p { margin: 6px 0 0; color: var(--muted); font-size: 13px; }
+.history-section { margin-top: 30px; }
+.history-list, .payout-history-list { display: grid; gap: 10px; }
+.history-task { min-height: 65px; padding: 12px 15px; display: flex; align-items: center; gap: 11px; }
+.history-task-copy { min-width: 0; flex: 1; display: flex; flex-direction: column; gap: 4px; }
+.history-task-copy strong { font-size: 12px; overflow-wrap: anywhere; }
+.history-task-copy small { color: var(--muted); font-size: 10px; }
+.rejected-task-price { color: #a44e4e; font-size: 10px; font-weight: 700; white-space: nowrap; }
+.rejected-history-task .button { min-height: 35px; padding: 0 10px; font-size: 10px; white-space: nowrap; }
+.payout-history-card { overflow: hidden; }
+.payout-history-card summary { min-height: 68px; padding: 12px 15px; display: flex; align-items: center; gap: 11px; cursor: pointer; list-style: none; }
+.payout-history-card summary::-webkit-details-marker { display: none; }
+.payout-summary-copy { min-width: 0; flex: 1; display: flex; flex-direction: column; gap: 4px; }
+.payout-summary-copy strong { font-size: 12px; }
+.payout-summary-copy small { color: var(--muted); font-size: 10px; }
+.payout-chevron { flex: 0 0 auto; color: var(--muted); transition: transform .15s; }
+.payout-history-card[open] .payout-chevron { transform: rotate(180deg); }
+.payout-task-list { padding: 0 15px 10px 60px; }
+.payout-task { min-height: 38px; display: grid; grid-template-columns: minmax(0, 1fr) auto auto; align-items: center; gap: 12px; border-top: 1px solid #f0f1ed; }
+.payout-task span { font-size: 11px; overflow-wrap: anywhere; }
+.payout-task small { color: var(--muted); font-size: 9px; white-space: nowrap; }
+.payout-task strong { color: var(--accent-dark); font-size: 10px; white-space: nowrap; }
 .basis-manage { padding: 3px 15px; }
 .basis-manage-row { min-height: 53px; display: flex; align-items: center; gap: 10px; border-bottom: 1px solid #f0f1ed; }
 .basis-manage-row:last-child { border-bottom: 0; }
@@ -324,6 +350,8 @@ button:focus-visible, input:focus-visible, select:focus-visible { outline: 3px s
   .mini-progress { padding: 16px; }
   .routine-card { min-height: 64px; }
   .parent-heading h1 { font-size: 22px; }
+  .history-heading h1 { font-size: 23px; }
+  .history-heading p { font-size: 11px; }
   .parent-heading p { font-size: 11px; }
   .parent-action-row { gap: 7px; }
   .parent-action-row .button { flex: 1; padding: 0 9px; min-height: 39px; font-size: 10px; }
@@ -345,6 +373,20 @@ button:focus-visible, input:focus-visible, select:focus-visible { outline: 3px s
   .parent-columns { grid-template-columns: 1fr; gap: 10px; margin-top: 12px; }
   .parent-panel { padding: 16px; border-radius: 17px; }
   .panel-heading h2 { font-size: 17px; }
+  .activity-heading-actions { gap: 6px; }
+  .activity-heading-actions .button { min-height: 32px; padding: 0 8px; font-size: 9px; }
+  .activity-heading-actions > svg { width: 17px; height: 17px; }
+  .history-task { gap: 8px; padding: 10px; }
+  .history-task-copy small { font-size: 9px; }
+  .rejected-history-task { flex-wrap: wrap; }
+  .rejected-history-task .history-task-copy { flex-basis: calc(100% - 55px); }
+  .rejected-history-task .button { margin-left: auto; }
+  .payout-history-card summary { gap: 8px; padding: 11px; }
+  .payout-summary-copy small { font-size: 9px; }
+  .payout-task-list { padding: 0 11px 9px 53px; }
+  .payout-task { grid-template-columns: minmax(0, 1fr) auto; gap: 5px 9px; padding: 5px 0; }
+  .payout-task small { grid-column: 1; grid-row: 2; }
+  .payout-task strong { grid-column: 2; grid-row: 1 / span 2; }
   .basis-manage { padding: 2px 11px; }
   .basis-manage-row { gap: 7px; min-height: 53px; }
   .basis-manage-row > strong { font-size: 10px; }

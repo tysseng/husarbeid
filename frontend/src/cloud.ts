@@ -93,11 +93,12 @@ export async function signOutParent(): Promise<void> {
   if (auth) await signOut(auth);
 }
 
-async function request(path: string, method: "GET" | "PUT" | "POST", payload?: unknown) {
+async function request(path: string, method: "GET" | "PUT" | "POST", payload?: unknown, signal?: AbortSignal) {
   if (!apiUrl || !auth?.currentUser) throw new Error("Logg inn for å bruke skylagring.");
   const token = await auth.currentUser.getIdToken();
   const response = await fetch(`${apiUrl}${path}`, {
     method,
+    signal,
     headers: {
       Authorization: `Bearer ${token}`,
       ...(payload ? { "Content-Type": "application/json" } : {}),
@@ -111,8 +112,8 @@ async function request(path: string, method: "GET" | "PUT" | "POST", payload?: u
   return response.status === 204 ? null : response.json();
 }
 
-export async function loadFamily(): Promise<FamilyState | null> {
-  const result = await request("/api/state", "GET") as { state: FamilyState | null };
+export async function loadFamily(signal?: AbortSignal): Promise<FamilyState | null> {
+  const result = await request("/api/state", "GET", undefined, signal) as { state: FamilyState | null };
   return result.state;
 }
 

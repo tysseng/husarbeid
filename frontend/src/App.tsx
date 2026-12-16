@@ -1,9 +1,10 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   Bell,
   Check,
   ClipboardList,
   Cloud,
+  History,
   House,
   LogIn,
   LogOut,
@@ -39,14 +40,15 @@ import { isChoreAvailable } from "./choreSchedule";
 import { emptyChoreForm, emptyFamily, themes, weekdays, type ChoreForm, type Dialog, type Role, type View } from "./appData";
 import { dateFromKey, dateKey, enableNotifications } from "./appUtils";
 import { ParentView } from "./ParentView";
+import { HistoryView } from "./HistoryView";
 import type { Chore, FamilyState, Routine } from "./types";
 import { UserAdminView } from "./UserAdminView";
+import { useFamilyState } from "./useFamilyState";
 import { Button, Card, Modal } from "./ui";
 
 function App() {
-  const [family, setFamily] = useState<FamilyState>(emptyFamily);
   const [view, setView] = useState<View>("parent");
-  const [childId, setChildId] = useState(family.children[0]?.id ?? "");
+  const [childId, setChildId] = useState("");
   const [dialog, setDialog] = useState<Dialog>(null);
   const [user, setUser] = useState<User | null>(null);
   const [account, setAccount] = useState<AccountInfo | null>(null);
@@ -78,7 +80,16 @@ function App() {
   const [childLoginUrl, setChildLoginUrl] = useState("");
   const [childLoginName, setChildLoginName] = useState("");
   const childLoginAttempted = useRef(false);
-  const saveTimer = useRef<number | undefined>(undefined);
+  const notify = useCallback((message: string) => setNotice(message), []);
+  const familyState = useFamilyState({
+    sessionKey: JSON.stringify([user?.uid, account?.familyUid, loadAttempt]),
+    enabled: Boolean(user && account && cloudReady),
+    load: async (signal) => await loadFamily(signal) ?? { ...emptyFamily, periodStartedAt: new Date().toISOString() },
+    save: saveFamily,
+    onError: notify,
+  });
+  const family = familyState.family ?? emptyFamily;
+  const { updateFamily, replaceFamily } = familyState;
 
   const selectedChild = account?.role === "child"
     ? family.children.find((child) => child.id === account.childId)
@@ -97,14 +108,26 @@ function App() {
     ),
     [family.completions, family.periodStartedAt],
   );
+  const payableCompletions = useMemo(
+    () => family.completions.filter((item) =>
+      !item.paid && item.status !== "pending" && item.status !== "rejected",
+    ),
+    [family.completions],
+  );
+  const earnedCompletions = useMemo(
+    () => family.completions.filter((item) =>
+      item.completedAt >= family.periodStartedAt && item.status !== "rejected",
+    ),
+    [family.completions, family.periodStartedAt],
+  );
   const childEarned = selectedChild
-    ? periodCompletions
+    ? earnedCompletions
       .filter((item) => item.childId === selectedChild.id)
       .reduce((sum, item) => sum + (family.chores.find((chore) => chore.id === item.choreId)?.price ?? 0), 0)
     : 0;
   const childUnpaid = selectedChild
-    ? periodCompletions
-      .filter((item) => item.childId === selectedChild.id && !item.paid)
+    ? payableCompletions
+      .filter((item) => item.childId === selectedChild.id)
       .reduce((sum, item) => sum + (family.chores.find((chore) => chore.id === item.choreId)?.price ?? 0), 0)
     : 0;
 
@@ -141,7 +164,6 @@ function App() {
       setAccount(null);
       setCloudReady(false);
       setCloudError("");
-      setFamily(emptyFamily);
       setDialog(null);
       if (!nextUser) return;
       void (async () => {
@@ -152,9 +174,6 @@ function App() {
           setAccount(nextAccount);
           setView(nextAccount.role);
           setAuthChecked(true);
-          const saved = await loadFamily();
-          if (!active || currentGeneration !== generation) return;
-          setFamily(saved ?? { ...emptyFamily, periodStartedAt: new Date().toISOString() });
           setCloudReady(true);
         } catch (error: unknown) {
           if (!active || currentGeneration !== generation) return;
@@ -168,17 +187,6 @@ function App() {
       unsubscribe();
     };
   }, [loadAttempt]);
-
-  useEffect(() => {
-    if (!user || !cloudReady) return;
-    window.clearTimeout(saveTimer.current);
-    saveTimer.current = window.setTimeout(() => {
-      void saveFamily(family).catch((error: unknown) => {
-        setNotice(error instanceof Error ? error.message : "Kunne ikke lagre endringen.");
-      });
-    }, 500);
-    return () => window.clearTimeout(saveTimer.current);
-  }, [family, user, cloudReady]);
 
   useEffect(() => {
     const timer = window.setInterval(() => {
@@ -196,14 +204,6 @@ function App() {
     const timer = window.setTimeout(() => setNotice(""), 3800);
     return () => window.clearTimeout(timer);
   }, [notice]);
-
-  function updateFamily(update: (current: FamilyState) => FamilyState) {
-    setFamily(update);
-  }
-
-  function notify(message: string) {
-    setNotice(message);
-  }
 
   function completeChore(chore: Chore, photoUrl?: string, completionId?: string) {
     if (!selectedChild) return;
@@ -355,7 +355,7 @@ function App() {
     try {
       const updated = await createChildAccount(childName.trim(), childEmail.trim(), childPassword, accountChildId);
       const child = updated.children.find((entry) => entry.email?.toLowerCase() === childEmail.trim().toLowerCase());
-      setFamily(updated);
+      replaceFamily(updated);
       if (child) setChildId(child.id);
       setChildName("");
       setChildEmail("");
@@ -455,7 +455,6 @@ function App() {
       const saved = await loadFamily();
       if (!saved) throw new Error("Familiedataene ble ikke funnet etter innmelding. Prøv å hente familien på nytt.");
       const nextAccount = await getAccountInfo(user);
-      setFamily(saved);
       setAccount(nextAccount);
       setFamilyInviteCode("");
       setDialog(null);
@@ -506,10 +505,16 @@ function App() {
 
   function markPaid(child: FamilyState["children"][number] | undefined) {
     if (!child) return;
+    const paidAt = new Date().toISOString();
     updateFamily((current) => ({
       ...current,
       completions: current.completions.map((item) =>
-        item.childId === child.id && item.completedAt >= current.periodStartedAt ? { ...item, paid: true } : item,
+        item.childId === child.id
+        && !item.paid
+        && item.status !== "pending"
+        && item.status !== "rejected"
+          ? { ...item, paid: true, paidAt }
+          : item,
       ),
     }));
     notify(`Oppgavene til ${child.name} er markert som utbetalt.`);
@@ -542,7 +547,7 @@ function App() {
     if (account?.role !== "child") setView(nextView);
   };
 
-  if (!cloudEnabled || !authChecked || !user || !cloudReady) {
+  if (!cloudEnabled || !authChecked || !user || !cloudReady || !familyState.family) {
     return (
       <div className="app">
         <main className="login-page">
@@ -571,10 +576,12 @@ function App() {
                   <Button type="submit" variant="soft" className="full-button"><LogIn size={17} /> Logg inn som barn</Button>
                 </form>
               </>
-            ) : cloudError ? (
+            ) : cloudError || familyState.error ? (
               <>
-                <p role="alert">Kunne ikke hente familien: {cloudError}</p>
-                <Button onClick={() => setLoadAttempt((attempt) => attempt + 1)}>Prøv igjen</Button>
+                <p role="alert">Kunne ikke hente familien: {cloudError || familyState.error?.message}</p>
+                <Button onClick={() => cloudError
+                  ? setLoadAttempt((attempt) => attempt + 1)
+                  : void familyState.retry()}>Prøv igjen</Button>
                 {account?.role !== "child" && (
                   <button className="sync-chip" onClick={() => void signOutParent().catch((error: unknown) => notify(error instanceof Error ? error.message : "Kunne ikke logge ut."))}>Logg ut</button>
                 )}
@@ -654,8 +661,9 @@ function App() {
             onRestartPeriod={restartPeriod}
             onChangeTheme={() => setDialog("theme")}
             onSetCompletionStatus={setCompletionStatus}
+            onOpenHistory={() => onNav("history")}
           />
-        ) : (
+        ) : activeTab === "admin" ? (
           <UserAdminView
             family={family}
             onAddChild={() => {
@@ -692,6 +700,11 @@ function App() {
                   : undefined
             }
           />
+        ) : (
+          <HistoryView
+            family={family}
+            onSetCompletionStatus={setCompletionStatus}
+          />
         )}
       </main>
 
@@ -701,6 +714,9 @@ function App() {
         </button>
         <button className={activeTab === "parent" ? "active" : ""} aria-current={activeTab === "parent" ? "page" : undefined} onClick={() => onNav("parent")}>
           <Settings2 size={20} /><span>Foreldre</span>
+        </button>
+        <button className={activeTab === "history" ? "active" : ""} aria-current={activeTab === "history" ? "page" : undefined} onClick={() => onNav("history")}>
+          <History size={20} /><span>Historikk</span>
         </button>
         <button className={activeTab === "admin" ? "active" : ""} aria-current={activeTab === "admin" ? "page" : undefined} onClick={() => onNav("admin")}>
           <Users size={20} /><span>Brukere</span>
