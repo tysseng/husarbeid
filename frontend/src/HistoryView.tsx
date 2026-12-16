@@ -135,7 +135,6 @@ export function HistoryView({ family, onSetCompletionStatus }: HistoryViewProps)
           <div className="history-list">
             {rejected.map((item) => {
               const child = childFor(item);
-              const chore = family.chores.find((entry) => entry.id === item.choreId);
               return (
                 <Card className="history-task rejected-history-task" key={item.id}>
                   <Avatar emoji={child?.emoji ?? "🙂"} color={child?.color ?? "#ddd"} small />
@@ -143,7 +142,6 @@ export function HistoryView({ family, onSetCompletionStatus }: HistoryViewProps)
                     <strong>{taskName(item)}</strong>
                     <small>{child?.name ?? "Barn"} · {formatDateWithoutYear(item.completedAt)} · Utført kl. {formatTime(item.completedAt)}</small>
                   </div>
-                  <span className="rejected-task-price">− {formatMoney(chore?.price ?? 0)}</span>
                   <Button variant="soft" onClick={() => onSetCompletionStatus(item.id, "approved")} aria-label={`Godkjenn ${taskName(item)} for ${child?.name ?? "barnet"}`}>
                     <Check size={15} /> Godkjenn
                   </Button>

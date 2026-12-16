@@ -157,12 +157,12 @@ button:focus-visible, input:focus-visible, select:focus-visible { outline: 3px s
 .photo-upload-button { position: relative; min-height: 39px; margin-top: 9px; width: 100%; border-radius: 12px; background: var(--accent); color: white; display: flex; align-items: center; justify-content: center; gap: 8px; font-size: 12px; font-weight: 700; }
 .photo-upload-button input { position: absolute; inset: 0; opacity: 0; cursor: pointer; }
 .approval-list, .rejected-list { display: grid; gap: 10px; }
-.approval-card { display: grid; grid-template-columns: 82px minmax(0, 1fr) auto; align-items: center; gap: 14px; padding: 12px; }
+.approval-card { display: grid; grid-template-columns: 82px minmax(0, 1fr); align-items: center; gap: 14px; padding: 12px; }
 .approval-card img { width: 82px; height: 82px; object-fit: cover; border-radius: 12px; }
-.approval-copy { display: flex; min-width: 0; flex-direction: column; gap: 5px; }
+.approval-copy { grid-column: 1 / -1; display: flex; min-width: 0; flex-direction: column; gap: 5px; }
 .approval-copy strong { font-size: 13px; overflow-wrap: anywhere; }
 .approval-copy small { color: var(--muted); }
-.approval-actions { display: flex; justify-content: flex-end; justify-self: end; gap: 8px; }
+.approval-actions { grid-column: 1 / -1; display: flex; justify-content: flex-end; width: 100%; gap: 8px; }
 .rejected-item { display: flex; justify-content: space-between; padding: 14px 16px; color: #a44e4e; }
 
 .routine-progress { display: flex; align-items: center; gap: 10px; margin: -2px 0 13px; color: var(--muted); font-size: 11px; }
@@ -175,7 +175,7 @@ button:focus-visible, input:focus-visible, select:focus-visible { outline: 3px s
 .routine-title { flex: 1; font-size: 13px; font-weight: 600; }
 .routine-emoji { font-size: 21px; }
 .confetti-burst { position: fixed; z-index: 35; inset: 0; overflow: hidden; pointer-events: none; }
-.confetti-piece { position: absolute; width: 9px; height: 13px; border-radius: 2px; opacity: 0; animation: confetti-burst 1s cubic-bezier(.15,.7,.35,1) forwards; }
+.confetti-piece { --confetti-x: 0px; --confetti-y: 0px; --confetti-spin: 0deg; position: absolute; width: 9px; height: 13px; border-radius: 2px; opacity: 0; animation: confetti-burst 1s cubic-bezier(.15,.7,.35,1) forwards; }
 @keyframes confetti-burst {
   10% { opacity: 1; }
   100% { opacity: 0; transform: translate3d(var(--confetti-x), var(--confetti-y), 0) rotate(var(--confetti-spin)); }
@@ -235,9 +235,8 @@ button:focus-visible, input:focus-visible, select:focus-visible { outline: 3px s
 .history-task-copy { min-width: 0; flex: 1; display: flex; flex-direction: column; gap: 4px; }
 .history-task-copy strong { font-size: 12px; overflow-wrap: anywhere; }
 .history-task-copy small { color: var(--muted); font-size: 10px; }
-.rejected-task-price { color: #a44e4e; font-size: 10px; font-weight: 700; white-space: nowrap; }
 .rejected-history-task .button { min-height: 35px; padding: 0 10px; font-size: 10px; white-space: nowrap; }
-.rejected-history-task { display: grid; grid-template-columns: 34px minmax(0, 1fr) auto auto; gap: 8px; padding: 10px 12px; }
+.rejected-history-task { display: grid; grid-template-columns: 34px minmax(0, 1fr) auto; gap: 12px; padding: 10px 12px; }
 .rejected-history-task .history-task-copy strong { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
 .rejected-history-task .button { min-height: 34px; padding: 0 9px; }
 .payout-history-card { overflow: hidden; }
@@ -319,7 +318,7 @@ button:focus-visible, input:focus-visible, select:focus-visible { outline: 3px s
   .parent-action-row { margin-top: 15px; justify-content: flex-start; }
   .parent-heading h1 { font-size: 25px; }
   .approval-card { grid-template-columns: 82px minmax(0, 1fr); }
-  .approval-actions { grid-column: 2; }
+  .approval-actions { grid-column: 1 / -1; }
 }
 @media (max-width: 560px) {
   .app { padding-bottom: calc(79px + env(safe-area-inset-bottom)); }
@@ -391,10 +390,9 @@ button:focus-visible, input:focus-visible, select:focus-visible { outline: 3px s
   .activity-heading-actions > svg { width: 17px; height: 17px; }
   .history-task { gap: 8px; padding: 10px; }
   .history-task-copy small { font-size: 9px; }
-  .rejected-history-task { grid-template-columns: 34px minmax(0, 1fr) auto auto; flex-wrap: nowrap; gap: 6px; padding: 9px; }
+  .rejected-history-task { grid-template-columns: 34px minmax(0, 1fr) auto; flex-wrap: nowrap; gap: 10px; padding: 9px; }
   .rejected-history-task .history-task-copy { flex-basis: auto; }
   .rejected-history-task .button { margin-left: 0; padding: 0 7px; font-size: 9px; }
-  .rejected-history-task .rejected-task-price { font-size: 9px; }
   .parent-profile-row { padding: 10px; }
   .parent-profile-row .button { min-height: 35px; padding: 0 9px; font-size: 10px; }
   .payout-history-card summary { gap: 8px; padding: 11px; }
