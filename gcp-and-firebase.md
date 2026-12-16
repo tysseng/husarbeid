@@ -18,10 +18,11 @@ ressursene på nytt.
 | Firebase Hosting | `https://husvenn-d4276.web.app` |
 | Google-innlogging | Aktivert |
 | E-post/passord | Må aktiveres for barnekontoer |
-| Vertex AI / Imagen | Aktivert for oppgaveillustrasjoner; runtime har `roles/aiplatform.user` |
+| Vertex AI / Gemini | Aktivert for oppgaveillustrasjoner; runtime har `roles/aiplatform.user` |
 
-Bruk europeiske regioner konsekvent. Firestore og Storage kan ikke flyttes til en
-annen region etter opprettelse uten å opprette nye ressurser og migrere data.
+Firestore, Storage og Functions bruker europeiske regioner. Bildegenerering
+bruker Vertex AIs globale endepunkt og kan behandles utenfor Europa. Firestore
+og Storage kan ikke flyttes uten å opprette nye ressurser og migrere data.
 
 ## Kontroller oppsettet i konsollen
 
@@ -70,7 +71,7 @@ Nødvendige runtime-tilganger (kontroller/oppdater dem i IAM før deploy):
 - Kun på Storage-bucketen: `Storage Object Admin`
   (`roles/storage.objectAdmin`) for private fullføringsbilder og illustrasjoner.
 - Prosjektnivå: `Vertex AI User` (`roles/aiplatform.user`) for
-  Imagen-bildegenerering. Funksjonen begrenser dette til maks. 20 bilder per
+  Gemini-bildegenerering. Funksjonen begrenser dette til maks. 20 bilder per
   familie per UTC-døgn, 160 per UTC-måned og 3 i et rullerende minutt.
 - Deployeren `tysseng@gmail.com` har `Service Account User` på App Engine
   standardtjenestekonto og `Service Usage Consumer` på prosjektet for å kunne
@@ -153,14 +154,12 @@ produksjonsdomenene og ressursparametrene. Filen er lokal/ignorert av Git;
 
 ```dotenv
 ALLOWED_ORIGINS=http://localhost:5173,https://husvenn-d4276.web.app,https://husvenn-d4276.firebaseapp.com
-VERTEX_AI_LOCATION=europe-west4
 FUNCTIONS_SERVICE_ACCOUNT=husvenn-runtime@husvenn-d4276.iam.gserviceaccount.com
 HUSVENN_STORAGE_BUCKET=husvenn-d4276.firebasestorage.app
 ```
 
-`VERTEX_AI_LOCATION` er bare relevant når Imagen er aktivert. Firebase Functions
-reserverer miljøvariabelprefikset `FIREBASE_`; ikke bruk dette prefikset for egne
-parametere.
+Firebase Functions reserverer miljøvariabelprefikset `FIREBASE_`; ikke bruk
+dette prefikset for egne parametere.
 
 ## Deploy
 
@@ -363,19 +362,20 @@ kontrollert at den hører til deploy-operasjonen. Ikke bruk `Owner` eller
   minutt, også på tvers av samtidige forespørsler og funksjonsinstanser.
 - AI-genererte oppgaveillustrasjoner bruker nedlastingslenker med bearer-token.
   Ikke bruk personnavn, adresser eller annen sensitiv informasjon i
-  oppgavetittel/-beskrivelse. Hvis Imagen aktiveres, sendes teksten til Vertex AI.
-- Hvis API eller IAM-tilgang mangler, oppgaven lagres fortsatt og appen viser
-  feilen. Vanlige emoji-illustrasjoner krever ikke Vertex AI.
+  bildeprompten. Prompten sendes til Vertex AI ved bildegenerering.
+- Hvis API eller IAM-tilgang mangler, viser appen feilen og oppgaven kan fortsatt
+  lagres uten nytt bilde. Vanlige emoji-illustrasjoner krever ikke Vertex AI.
 
 ## Kostnader og kvoter
 
 Prosjektet bruker Blaze, så forbruk over gratiskvoter kan faktureres. Vanlig
 familiebruk forventes å være lav, men det er ingen garanti for null kostnad.
 Cloud Functions, Firestore, Hosting, Storage, nettverkstrafikk, bygg og
-eventuell Imagen-bruk kan medføre kostnader. Storage i Europa og utgående trafikk
+eventuell Gemini-bruk kan medføre kostnader. Storage i Europa og utgående trafikk
 kan koste selv om databasen er liten.
-Med ca. $0,04 per Imagen 3-bilde gir grensen på 160 bilder omtrent $6,40 per
-familie per UTC-måned i bildegenerering, før lagring og nettverk.
+Se [Vertex AI-priser](https://cloud.google.com/vertex-ai/generative-ai/pricing)
+for gjeldende modellpriser; grensen på 160 bilder begrenser antall forespørsler,
+ikke en fast kostnad i kroner.
 
 Sett et budsjett og varsler i **Google Cloud Console → Billing → Budgets &
 alerts**. Et budsjett varsler, men stopper ikke automatisk forbruk. Følg med på
@@ -384,7 +384,8 @@ begrenser samtidighet, men er ikke en kostnadsgrense. Artifact Registry har en
 oppryddingspolicy som fjerner containerbilder etter én dag; ikke slett repository
 eller funksjonsressurser manuelt for å forsøke å styre regningen.
 
-Imagen er aktivert for oppgaveillustrasjoner. Vertex AI API må være aktivert og
+Gemini 3.1 Flash-Lite Image brukes til oppgaveillustrasjoner via det globale
+endepunktet. Vertex AI API må være aktivert og
 runtime-tjenestekontoen ha `roles/aiplatform.user`; bildegenerering er en betalt
 funksjon. For å aktivere dette på nytt i et prosjekt:
 

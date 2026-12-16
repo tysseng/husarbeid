@@ -9,6 +9,7 @@ import { getStorage } from "firebase-admin/storage";
 import { onRequest } from "firebase-functions/v2/https";
 import { defineString } from "firebase-functions/params";
 import { GoogleAuth } from "google-auth-library";
+import { choreImageRequest, generatedChoreImage, type ImageGenerationResponse } from "./choreImages";
 import { newPayouts } from "./payouts";
 
 const runtimeServiceAccount = defineString("FUNCTIONS_SERVICE_ACCOUNT");
@@ -911,28 +912,15 @@ app.post("/api/images/chore", requireParent, async (req, res, next) => {
     }
     const projectId = process.env.GCLOUD_PROJECT;
     if (!projectId) throw new Error("Missing Google Cloud project configuration.");
-    const location = process.env.VERTEX_AI_LOCATION ?? "europe-west4";
     const auth = new GoogleAuth({ scopes: ["https://www.googleapis.com/auth/cloud-platform"] });
     const client = await auth.getClient();
-    const endpoint = `https://${location}-aiplatform.googleapis.com/v1/projects/${projectId}/locations/${location}/publishers/google/models/imagen-3.0-generate-002:predict`;
-    const response = await client.request<{
-      predictions?: Array<{ bytesBase64Encoded?: string; mimeType?: string }>;
-    }>({
-      url: endpoint,
-      method: "POST",
-      data: {
-        instances: [{ prompt }],
-        parameters: { sampleCount: 1, aspectRatio: "1:1", personGeneration: "dont_allow" },
-      },
-    });
-    const prediction = response.data.predictions?.[0];
-    if (!prediction?.bytesBase64Encoded) throw new Error("Image model returned no image.");
-    const image = Buffer.from(prediction.bytesBase64Encoded, "base64");
+    const response = await client.request<ImageGenerationResponse>(choreImageRequest(projectId, prompt));
+    const { image, mimeType, extension } = generatedChoreImage(response.data);
     const bucket = getStorage().bucket(storageBucketName.value());
-    const file = bucket.file(`chore-images/${uid}/${randomUUID()}.png`);
+    const file = bucket.file(`chore-images/${uid}/${randomUUID()}.${extension}`);
     const downloadToken = randomUUID();
     await file.save(image, {
-      contentType: prediction.mimeType ?? "image/png",
+      contentType: mimeType,
       metadata: { metadata: { firebaseStorageDownloadTokens: downloadToken } },
     });
     const imageUrl = `https://firebasestorage.googleapis.com/v0/b/${bucket.name}/o/${encodeURIComponent(file.name)}?alt=media&token=${downloadToken}`;
