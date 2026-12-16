@@ -674,7 +674,7 @@ function App() {
       <div className="app">
         <main className="login-page">
           <Card className="login-card">
-            <img className="login-logo" src="./piggybank2.png" alt="" />
+            <img className="login-logo" src="/piggybank2.png" alt="" />
             <h1>Velkommen til Husvenn</h1>
             {!cloudEnabled ? (
               <p>Firebase er ikke konfigurert. Sett miljøvariablene for frontend og bygg appen på nytt.</p>
@@ -720,7 +720,7 @@ function App() {
     <div className={`app theme-${family.theme}`}>
       <header className="topbar">
         <div className="brand">
-          <img className="brand-mark" src="./piggybank2.png" alt="" />
+          <img className="brand-mark" src="/piggybank2.png" alt="" />
           <span>husvenn</span>
         </div>
         <div className="topbar-actions">

@@ -169,7 +169,7 @@ test("preloads the same logo used on the login screen and in the header", async 
   const html = await readFile(new URL("../index.html", import.meta.url), "utf8");
   const app = await readFile(new URL("../src/App.tsx", import.meta.url), "utf8");
   await readFile(new URL("../public/piggybank2.png", import.meta.url));
-  assert.match(html, /<link rel="preload" href="\.\/piggybank2\.png" as="image" \/>/);
-  assert.match(app, /className="login-logo" src="\.\/piggybank2\.png"/);
-  assert.match(app, /className="brand-mark" src="\.\/piggybank2\.png"/);
+  assert.match(html, /<link rel="preload" href="\/piggybank2\.png" as="image" \/>/);
+  assert.match(app, /className="login-logo" src="\/piggybank2\.png"/);
+  assert.match(app, /className="brand-mark" src="\/piggybank2\.png"/);
 });
