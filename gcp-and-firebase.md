@@ -212,7 +212,7 @@ do
 done
 ```
 
-Tillat samme deploy-identitet å bruke **bare** funksjonens runtime-tjenestekonto:
+Tillat deploy-identiteten å bruke funksjonens runtime-tjenestekonto:
 
 ```sh
 gcloud iam service-accounts add-iam-policy-binding \
@@ -239,6 +239,21 @@ Kjør denne IAM-endringen som en prosjektadministrator/Owner, ikke fra GitHub
 Actions. En tidligere `Service Account User`-tildeling til deployerens
 Google-konto (`tysseng@gmail.com`) eller på `husvenn-runtime` gir ikke GitHub
 identiteten `ActAs` på `husvenn-d4276@appspot.gserviceaccount.com`.
+
+Den eksisterende funksjonen bygges med Compute Engine-standardkontoen.
+Funksjonsdeploy krever derfor også `Service Account User` på denne kontoen:
+
+```sh
+gcloud iam service-accounts add-iam-policy-binding \
+  262831309332-compute@developer.gserviceaccount.com \
+  --project="$PROJECT_ID" \
+  --member="serviceAccount:$DEPLOY_SA" \
+  --role="roles/iam.serviceAccountUser"
+```
+
+Standardkontoen har for tiden prosjektrollen `Editor`. Tilgangen til å kjøre
+bygg med denne kontoen er dermed vid; bruk en egen byggkonto med færre
+rettigheter dersom tilgangene skal strammes inn.
 
 Firebase CLI trenger også `storage.buckets.get` på selve Storage-bucketen for å
 finne standardbucketen. Dette er satt opp med en egendefinert rolle som bare
