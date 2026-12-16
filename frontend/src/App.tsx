@@ -20,22 +20,29 @@ import {
   Palette,
   Pencil,
   Plus,
+  QrCode,
   Settings2,
   Sparkles,
   Trash2,
   Trophy,
+  UserPlus,
   Wallet,
   X,
 } from "lucide-react";
 import type { User } from "firebase/auth";
+import { QRCodeSVG } from "qrcode.react";
 import {
   cloudEnabled,
   createChildAccount,
+  createChildLoginLink,
+  createParentInvite,
   generateChoreImage,
   getAccountInfo,
+  joinFamily,
   loadCompletionImage,
   loadFamily,
   logoutChildSession,
+  redeemChildLoginLink,
   saveFamily,
   signInChild,
   signInParent,
@@ -72,7 +79,7 @@ const weekdays = [
   { id: 7, short: "Sø", name: "Søndag" },
 ];
 type Role = "child" | "parent";
-type Dialog = "chore" | "routine" | "child" | "theme" | null;
+type Dialog = "chore" | "routine" | "child" | "child-login" | "theme" | "parent-invite" | "join-family" | null;
 type ChoreForm = Omit<Chore, "id">;
 
 function emptyChoreForm(): ChoreForm {
@@ -171,6 +178,13 @@ function App() {
   const [loginEmail, setLoginEmail] = useState("");
   const [loginPassword, setLoginPassword] = useState("");
   const [accountActionPending, setAccountActionPending] = useState(false);
+  const [parentInviteCode, setParentInviteCode] = useState("");
+  const [familyInviteCode, setFamilyInviteCode] = useState("");
+  const [childLoginStatus, setChildLoginStatus] = useState<"idle" | "pending" | "error">("idle");
+  const [childLoginMessage, setChildLoginMessage] = useState("");
+  const [childLoginUrl, setChildLoginUrl] = useState("");
+  const [childLoginName, setChildLoginName] = useState("");
+  const childLoginAttempted = useRef(false);
   const saveTimer = useRef<number | undefined>(undefined);
 
   const selectedChild = account?.role === "child"
@@ -202,6 +216,29 @@ function App() {
     : 0;
 
   useEffect(() => {
+    if (childLoginAttempted.current) return;
+    const params = new URLSearchParams(window.location.hash.slice(1));
+    const token = params.get("childLogin");
+    const familyUid = params.get("familyUid");
+    const qrChildId = params.get("childId");
+    if (!token && !familyUid && !qrChildId) return;
+    childLoginAttempted.current = true;
+    window.history.replaceState({}, "", `${window.location.pathname}${window.location.search}`);
+    if (!token || !familyUid || !qrChildId) {
+      setChildLoginStatus("error");
+      setChildLoginMessage("QR-koden er ugyldig. Be forelderen lage en ny.");
+      return;
+    }
+    setChildLoginStatus("pending");
+    void redeemChildLoginLink(familyUid, qrChildId, token)
+      .then(() => setChildLoginStatus("idle"))
+      .catch((error: unknown) => {
+        setChildLoginStatus("error");
+        setChildLoginMessage(error instanceof Error ? error.message : "QR-innlogging feilet.");
+      });
+  }, []);
+
+  useEffect(() => {
     let active = true;
     let generation = 0;
     const unsubscribe = watchUser((nextUser) => {
@@ -216,6 +253,7 @@ function App() {
       if (!nextUser) return;
       void (async () => {
         try {
+          if (loadAttempt > 0) await nextUser.getIdToken(true);
           const nextAccount = await getAccountInfo(nextUser);
           if (!active || currentGeneration !== generation) return;
           setAccount(nextAccount);
@@ -448,6 +486,78 @@ function App() {
     }
   }
 
+  async function openChildLogin(child: FamilyState["children"][number]) {
+    setAccountActionPending(true);
+    try {
+      const { token, familyUid } = await createChildLoginLink(child.id);
+      const loginUrl = new URL(window.location.href);
+      loginUrl.hash = new URLSearchParams({
+        childLogin: token,
+        familyUid,
+        childId: child.id,
+      }).toString();
+      setChildLoginName(child.name);
+      setChildLoginUrl(loginUrl.toString());
+      setDialog("child-login");
+    } catch (error: unknown) {
+      notify(error instanceof Error ? error.message : `Kunne ikke lage QR-kode for ${child.name}.`);
+    } finally {
+      setAccountActionPending(false);
+    }
+  }
+
+  async function createParentInviteCode() {
+    setAccountActionPending(true);
+    try {
+      setParentInviteCode(await createParentInvite());
+    } catch (error: unknown) {
+      notify(error instanceof Error ? error.message : "Invitasjonskoden kunne ikke opprettes.");
+    } finally {
+      setAccountActionPending(false);
+    }
+  }
+
+  async function acceptFamilyInvite(event: React.FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (!user || !familyInviteCode.trim()) return;
+    setAccountActionPending(true);
+    setCloudReady(false);
+    let joined = false;
+    try {
+      await joinFamily(familyInviteCode);
+      joined = true;
+      await user.getIdToken(true);
+      const saved = await loadFamily();
+      if (!saved) throw new Error("Familiedataene ble ikke funnet etter innmelding. Prøv å hente familien på nytt.");
+      const nextAccount = await getAccountInfo(user);
+      setFamily(saved);
+      setAccount(nextAccount);
+      setFamilyInviteCode("");
+      setDialog(null);
+      setCloudReady(true);
+      notify("Du er nå med i familien.");
+    } catch (error: unknown) {
+      const message = error instanceof Error ? error.message : "Kunne ikke bli med i familien.";
+      if (joined) {
+        setCloudError(message);
+      } else {
+        setCloudReady(true);
+        notify(message);
+      }
+    } finally {
+      setAccountActionPending(false);
+    }
+  }
+
+  async function copyParentInviteCode() {
+    try {
+      await navigator.clipboard.writeText(parentInviteCode);
+      notify("Invitasjonskoden er kopiert.");
+    } catch (error: unknown) {
+      notify(error instanceof Error ? error.message : "Koden kunne ikke kopieres.");
+    }
+  }
+
   function removeRoutine(routineId: string, day: number | "all") {
     updateFamily((current) => ({
       ...current,
@@ -509,11 +619,14 @@ function App() {
             <h1>Velkommen til Husvenn</h1>
             {!cloudEnabled ? (
               <p>Firebase er ikke konfigurert. Sett miljøvariablene for frontend og bygg appen på nytt.</p>
+            ) : childLoginStatus === "pending" ? (
+              <p>Logger inn som barn …</p>
             ) : !authChecked ? (
               <p>Sjekker innlogging …</p>
             ) : !user ? (
               <>
-                <p>Foreldre logger inn med Google. Barn logger inn med e-post og passord.</p>
+                <p>Foreldre logger inn med Google. Barn kan skanne QR-koden eller bruke e-post og passord.</p>
+                {childLoginStatus === "error" && <p role="alert">{childLoginMessage}</p>}
                 <Button onClick={() => void signInParent().catch((error: unknown) => notify(error instanceof Error ? error.message : "Innlogging feilet."))}>
                   <LogIn size={17} /> Logg inn med Google
                 </Button>
@@ -607,6 +720,15 @@ function App() {
             onChangeTheme={() => setDialog("theme")}
             onSetCompletionStatus={setCompletionStatus}
             onLogoutChild={(child) => void logoutChild(child)}
+            onGenerateChildLogin={(child) => void openChildLogin(child)}
+            onInviteParent={() => {
+              setParentInviteCode("");
+              setDialog("parent-invite");
+            }}
+            onJoinFamily={() => {
+              setFamilyInviteCode("");
+              setDialog("join-family");
+            }}
             onCreateChildAccount={(child) => {
               setAccountChildId(child.id);
               setChildName(child.name);
@@ -712,6 +834,43 @@ function App() {
             <label>Barnets e-post<input required type="email" autoComplete="email" value={childEmail} onChange={(event) => setChildEmail(event.target.value)} /></label>
             <label>Startpassord<input required type="password" minLength={6} autoComplete="new-password" value={childPassword} onChange={(event) => setChildPassword(event.target.value)} /><small>Brukes av barnet ved innlogging. Minst 6 tegn.</small></label>
             <Button type="submit" className="full-button" disabled={accountActionPending}><Plus size={18} /> Opprett barnekonto</Button>
+          </form>
+        </Modal>
+      )}
+      {dialog === "child-login" && childLoginUrl && (
+        <Modal title={`Logg inn for ${childLoginName}`} onClose={() => {
+          setDialog(null);
+          setChildLoginUrl("");
+        }}>
+          <div className="child-login-qr">
+            <QRCodeSVG value={childLoginUrl} size={240} level="M" />
+            <p>La barnet skanne koden med kameraet. Koden kan brukes én gang og utløper etter fem minutter.</p>
+          </div>
+        </Modal>
+      )}
+      {dialog === "parent-invite" && (
+        <Modal title="Inviter en forelder" onClose={() => setDialog(null)}>
+          <div className="form-stack">
+            <p>Del koden med den andre forelderen. Den kan brukes én gang og utløper etter 7 dager.</p>
+            {parentInviteCode ? (
+              <>
+                <label>Invitasjonskode<input readOnly value={parentInviteCode} /></label>
+                <Button className="full-button" onClick={() => void copyParentInviteCode()}><UserPlus size={17} /> Kopier kode</Button>
+              </>
+            ) : (
+              <Button className="full-button" onClick={() => void createParentInviteCode()} disabled={accountActionPending}>
+                <UserPlus size={17} /> Opprett invitasjonskode
+              </Button>
+            )}
+          </div>
+        </Modal>
+      )}
+      {dialog === "join-family" && (
+        <Modal title="Bli med i en familie" onClose={() => setDialog(null)}>
+          <form className="form-stack" onSubmit={(event) => void acceptFamilyInvite(event)}>
+            <p>Logg inn med Google-kontoen din. Kontoen må ikke allerede ha familiedata.</p>
+            <label>Invitasjonskode<input required autoFocus value={familyInviteCode} onChange={(event) => setFamilyInviteCode(event.target.value)} /></label>
+            <Button type="submit" className="full-button" disabled={accountActionPending}><UserPlus size={17} /> Bli med i familien</Button>
           </form>
         </Modal>
       )}
@@ -986,6 +1145,9 @@ function ParentView({
   onChangeTheme,
   onSetCompletionStatus,
   onLogoutChild,
+  onGenerateChildLogin,
+  onInviteParent,
+  onJoinFamily,
   onCreateChildAccount,
   accountActionPending,
 }: {
@@ -1005,6 +1167,9 @@ function ParentView({
   onChangeTheme: () => void;
   onSetCompletionStatus: (id: string, status: "approved" | "rejected") => void;
   onLogoutChild: (child: FamilyState["children"][number]) => void;
+  onGenerateChildLogin: (child: FamilyState["children"][number]) => void;
+  onInviteParent: () => void;
+  onJoinFamily: () => void;
   onCreateChildAccount: (child: FamilyState["children"][number]) => void;
   accountActionPending: boolean;
 }) {
@@ -1034,6 +1199,17 @@ function ParentView({
         <Button variant="soft" onClick={onAddChild}><Plus size={17} /> Legg til barn</Button>
         <Button onClick={onAddChore}><Plus size={17} /> Ny oppgave</Button>
       </div>
+
+      <Card className="family-sharing-card">
+        <div>
+          <strong>Del familien med en annen forelder</strong>
+          <p>Begge foreldrene får tilgang til de samme barna og oppgavene.</p>
+        </div>
+        <div className="family-sharing-actions">
+          <Button variant="soft" onClick={onInviteParent}><UserPlus size={16} /> Inviter forelder</Button>
+          <Button variant="soft" onClick={onJoinFamily}>Jeg har en kode</Button>
+        </div>
+      </Card>
 
       {!family.children.length ? (
         <Card><EmptyState icon="👨‍👩‍👧‍👦" title="Start med å legge til barna" detail="Deretter kan du lage oppgaver og følge med på dagens rutiner." /></Card>
@@ -1098,13 +1274,22 @@ function ParentView({
                     <small>{child.email ?? "Ingen e-postkonto tilknyttet"}</small>
                   </div>
                   {child.authUid ? (
-                    <Button
-                      variant="soft"
-                      disabled={accountActionPending}
-                      onClick={() => onLogoutChild(child)}
-                    >
-                      <LogOut size={15} /> Logg ut
-                    </Button>
+                    <>
+                      <Button
+                        variant="soft"
+                        disabled={accountActionPending}
+                        onClick={() => onGenerateChildLogin(child)}
+                      >
+                        <QrCode size={15} /> Vis QR-kode
+                      </Button>
+                      <Button
+                        variant="soft"
+                        disabled={accountActionPending}
+                        onClick={() => onLogoutChild(child)}
+                      >
+                        <LogOut size={15} /> Logg ut
+                      </Button>
+                    </>
                   ) : (
                     <Button
                       variant="soft"

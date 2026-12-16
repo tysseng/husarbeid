@@ -5,6 +5,7 @@ import {
   GoogleAuthProvider,
   onAuthStateChanged,
   setPersistence,
+  signInWithCustomToken,
   signInWithEmailAndPassword,
   signInWithPopup,
   signOut,
@@ -60,6 +61,30 @@ export async function signInChild(email: string, password: string): Promise<void
   await signInWithEmailAndPassword(auth, email.trim(), password);
 }
 
+export async function createChildLoginLink(childId: string): Promise<{ token: string; familyUid: string }> {
+  const result = await request(`/api/children/${encodeURIComponent(childId)}/login-link`, "POST") as {
+    token: string;
+    familyUid: string;
+  };
+  return result;
+}
+
+export async function redeemChildLoginLink(familyUid: string, childId: string, token: string): Promise<void> {
+  if (!apiUrl || !auth) throw new Error("Firebase er ikke konfigurert.");
+  const response = await fetch(`${apiUrl}/api/children/login-link/redeem`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ familyUid, childId, token }),
+  });
+  if (!response.ok) {
+    const result = await response.json() as { error?: unknown };
+    throw new Error(typeof result.error === "string" ? result.error : `QR-innlogging feilet (${response.status}).`);
+  }
+  const result = await response.json() as { customToken: string };
+  await authPersistence;
+  await signInWithCustomToken(auth, result.customToken);
+}
+
 export async function signOutParent(): Promise<void> {
   if (auth) await signOut(auth);
 }
@@ -94,6 +119,15 @@ export async function saveFamily(state: FamilyState): Promise<void> {
 export async function createChildAccount(name: string, email: string, password: string, childId?: string): Promise<FamilyState> {
   const result = await request("/api/children", "POST", { name, email, password, childId }) as { state: FamilyState };
   return result.state;
+}
+
+export async function createParentInvite(): Promise<string> {
+  const result = await request("/api/parent-invites", "POST") as { code: string };
+  return result.code;
+}
+
+export async function joinFamily(code: string): Promise<void> {
+  await request("/api/parent-invites/join", "POST", { code });
 }
 
 export async function logoutChildSession(childId: string): Promise<void> {

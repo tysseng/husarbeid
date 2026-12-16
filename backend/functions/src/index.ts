@@ -1,4 +1,4 @@
-import { randomUUID } from "node:crypto";
+import { createHash, randomBytes, randomUUID } from "node:crypto";
 import cors from "cors";
 import express, { type NextFunction, type Request, type Response } from "express";
 import { getApps, initializeApp } from "firebase-admin/app";
@@ -21,6 +21,7 @@ declare global {
       familyUid?: string;
       accountRole?: "parent" | "child";
       childId?: string;
+      authProvider?: string;
     }
   }
 }
@@ -58,8 +59,9 @@ function requireParent(req: Request, res: Response, next: NextFunction) {
         return;
       }
       req.uid = decoded.uid;
-      req.familyUid = decoded.uid;
+      req.familyUid = typeof decoded.familyUid === "string" ? decoded.familyUid : decoded.uid;
       req.accountRole = "parent";
+      req.authProvider = decoded.firebase?.sign_in_provider;
       next();
     })
     .catch(() => res.status(401).json({ error: "Invalid authentication token." }));
@@ -76,8 +78,9 @@ function requireFamilyAccess(req: Request, res: Response, next: NextFunction) {
     .then((decoded) => {
       if (decoded.role !== "child") {
         req.uid = decoded.uid;
-        req.familyUid = decoded.uid;
+        req.familyUid = typeof decoded.familyUid === "string" ? decoded.familyUid : decoded.uid;
         req.accountRole = "parent";
+        req.authProvider = decoded.firebase?.sign_in_provider;
         next();
         return;
       }
@@ -116,6 +119,11 @@ function getFamilyUid(req: Request, res: Response): string | undefined {
   return req.familyUid;
 }
 
+function getChildLoginLinkRef(familyUid: string, childId: string) {
+  const id = createHash("sha256").update(`${familyUid}:${childId}`).digest("hex");
+  return getFirestore().collection("childLoginLinks").doc(id);
+}
+
 function isFamilyState(value: unknown): value is Record<string, unknown> {
   if (!value || typeof value !== "object" || Array.isArray(value)) return false;
   const state = value as Record<string, unknown>;
@@ -123,6 +131,12 @@ function isFamilyState(value: unknown): value is Record<string, unknown> {
     (key) => Array.isArray(state[key]) && (state[key] as unknown[]).length <= 500,
   ) && typeof state.periodStartedAt === "string"
     && ["sage", "ocean", "berry"].includes(String(state.theme));
+}
+
+function isEmptyFamilyState(value: unknown): boolean {
+  return isFamilyState(value)
+    && ["children", "chores", "completions", "routines", "routineChecks"]
+      .every((key) => (value[key] as unknown[]).length === 0);
 }
 
 function getChildState(state: Record<string, unknown>, childId: string): Record<string, unknown> {
@@ -221,6 +235,95 @@ function updateChildState(
 }
 
 app.get("/api/health", (_req, res) => res.json({ status: "ok" }));
+
+app.post("/api/parent-invites", requireParent, async (req, res, next) => {
+  const familyUid = getFamilyUid(req, res);
+  if (!familyUid || !req.uid) return;
+  const code = randomBytes(24).toString("base64url");
+  const codeHash = createHash("sha256").update(code).digest("hex");
+  try {
+    await getFirestore().collection("parentInvites").doc(codeHash).create({
+      familyUid,
+      createdBy: req.uid,
+      createdAt: Date.now(),
+      expiresAt: Date.now() + 7 * 24 * 60 * 60 * 1000,
+    });
+    res.status(201).json({ code });
+  } catch (error) {
+    next(error);
+  }
+});
+
+app.post("/api/parent-invites/join", requireParent, async (req, res, next) => {
+  const uid = req.uid;
+  const currentFamilyUid = getFamilyUid(req, res);
+  const code = typeof req.body?.code === "string" ? req.body.code.trim() : "";
+  if (!uid || !currentFamilyUid) return;
+  if (req.authProvider !== "google.com") {
+    res.status(403).json({ error: "Logg inn med Google for å bli med i en familie." });
+    return;
+  }
+  if (currentFamilyUid !== uid) {
+    res.status(409).json({ error: "Denne foreldrekontoen er allerede knyttet til en familie." });
+    return;
+  }
+  if (!code || code.length > 64) {
+    res.status(400).json({ error: "Skriv inn en gyldig invitasjonskode." });
+    return;
+  }
+
+  const firestore = getFirestore();
+  const inviteRef = firestore.collection("parentInvites")
+    .doc(createHash("sha256").update(code).digest("hex"));
+  const ownFamilyRef = firestore.collection("families").doc(uid);
+  try {
+    const result = await firestore.runTransaction(async (transaction) => {
+      const [inviteSnapshot, ownFamilySnapshot] = await Promise.all([
+        transaction.get(inviteRef),
+        transaction.get(ownFamilyRef),
+      ]);
+      if (!inviteSnapshot.exists) return { error: "invalid" as const };
+      const invite = inviteSnapshot.data();
+      if (typeof invite?.familyUid !== "string" || typeof invite.expiresAt !== "number"
+        || invite.expiresAt <= Date.now()) {
+        return { error: "expired" as const };
+      }
+      if (invite.familyUid === uid) return { error: "same-family" as const };
+      if (typeof invite.joinedBy === "string" && invite.joinedBy !== uid) {
+        return { error: "used" as const };
+      }
+      const ownState = ownFamilySnapshot.get("state");
+      if (ownState !== undefined && !isEmptyFamilyState(ownState)) {
+        return { error: "has-data" as const };
+      }
+      transaction.set(inviteRef, { joinedBy: uid, joinedAt: Date.now() }, { merge: true });
+      return { familyUid: invite.familyUid };
+    });
+    if ("error" in result && result.error) {
+      const responses = {
+        invalid: [404, "Invitasjonskoden finnes ikke."],
+        expired: [410, "Invitasjonskoden er utløpt."],
+        "same-family": [409, "Du er allerede i denne familien."],
+        used: [409, "Invitasjonskoden er allerede brukt."],
+        "has-data": [409, "Denne kontoen har allerede familiedata og kan ikke flyttes automatisk."],
+      } as const;
+      const [status, error] = responses[result.error];
+      res.status(status).json({ error });
+      return;
+    }
+
+    const auth = getAuth();
+    const user = await auth.getUser(uid);
+    await auth.setCustomUserClaims(uid, {
+      ...user.customClaims,
+      role: "parent",
+      familyUid: result.familyUid,
+    });
+    res.status(204).end();
+  } catch (error) {
+    next(error);
+  }
+});
 
 app.get("/api/state", requireFamilyAccess, async (req, res, next) => {
   const uid = getFamilyUid(req, res);
@@ -385,7 +488,101 @@ app.post("/api/children/:childId/logout", requireParent, async (req, res, next) 
       return;
     }
     await getAuth().revokeRefreshTokens(child.authUid);
+    await getChildLoginLinkRef(uid, req.params.childId).delete();
     res.status(204).end();
+  } catch (error) {
+    next(error);
+  }
+});
+
+app.post("/api/children/:childId/login-link", requireParent, async (req, res, next) => {
+  const uid = getFamilyUid(req, res);
+  if (!uid) return;
+  const childId = req.params.childId;
+  if (!/^[A-Za-z0-9_-]{1,100}$/.test(childId)) {
+    res.status(400).json({ error: "Gyldig barnekonto kreves." });
+    return;
+  }
+  const token = randomBytes(32).toString("base64url");
+  const tokenHash = createHash("sha256").update(token).digest("hex");
+  const expiresAt = Date.now() + 5 * 60 * 1000;
+  const familyRef = getFirestore().collection("families").doc(uid);
+  const linkRef = getChildLoginLinkRef(uid, childId);
+
+  try {
+    const created = await getFirestore().runTransaction(async (transaction) => {
+      const familySnapshot = await transaction.get(familyRef);
+      const children = familySnapshot.get("state.children");
+      const child = Array.isArray(children)
+        ? children.find((entry) => entry?.id === childId && typeof entry.authUid === "string")
+        : undefined;
+      if (!child) return false;
+      transaction.set(linkRef, {
+        familyUid: uid,
+        childId,
+        authUid: child.authUid,
+        tokenHash,
+        expiresAt,
+      });
+      return true;
+    });
+    if (!created) {
+      res.status(404).json({ error: "Barnet har ingen tilknyttet konto." });
+      return;
+    }
+    res.set("Cache-Control", "no-store").json({ token, familyUid: uid, expiresAt });
+  } catch (error) {
+    next(error);
+  }
+});
+
+app.post("/api/children/login-link/redeem", async (req, res, next) => {
+  res.set("Cache-Control", "no-store");
+  const familyUid = typeof req.body?.familyUid === "string" ? req.body.familyUid : "";
+  const childId = typeof req.body?.childId === "string" ? req.body.childId : "";
+  const token = typeof req.body?.token === "string" ? req.body.token : "";
+  if (
+    !/^[A-Za-z0-9_-]{1,128}$/.test(familyUid)
+    || !/^[A-Za-z0-9_-]{1,100}$/.test(childId)
+    || !/^[A-Za-z0-9_-]{43}$/.test(token)
+  ) {
+    res.status(400).json({ error: "QR-koden er ugyldig eller utløpt. Be forelderen lage en ny." });
+    return;
+  }
+
+  const familyRef = getFirestore().collection("families").doc(familyUid);
+  const linkRef = getChildLoginLinkRef(familyUid, childId);
+  const tokenHash = createHash("sha256").update(token).digest("hex");
+  try {
+    const childUid = await getFirestore().runTransaction(async (transaction) => {
+      const [linkSnapshot, familySnapshot] = await Promise.all([
+        transaction.get(linkRef),
+        transaction.get(familyRef),
+      ]);
+      const link = linkSnapshot.data();
+      const children = familySnapshot.get("state.children");
+      const child = Array.isArray(children)
+        ? children.find((entry) => entry?.id === childId && entry?.authUid === link?.authUid)
+        : undefined;
+      if (
+        !linkSnapshot.exists
+        || link?.familyUid !== familyUid
+        || link?.childId !== childId
+        || link?.tokenHash !== tokenHash
+        || typeof link?.expiresAt !== "number"
+        || link.expiresAt <= Date.now()
+        || typeof link?.authUid !== "string"
+        || !child
+      ) return null;
+      transaction.delete(linkRef);
+      return link.authUid;
+    });
+    if (!childUid) {
+      res.status(401).json({ error: "QR-koden er ugyldig, utløpt eller allerede brukt. Be forelderen lage en ny." });
+      return;
+    }
+    const customToken = await getAuth().createCustomToken(childUid);
+    res.set("Cache-Control", "no-store").json({ customToken });
   } catch (error) {
     next(error);
   }

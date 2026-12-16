@@ -61,6 +61,9 @@ button:focus-visible, input:focus-visible, select:focus-visible { outline: 3px s
 .child-account-copy small { overflow: hidden; color: var(--muted); font-size: 10px; text-overflow: ellipsis; }
 .child-account-row .button { min-height: 36px; padding: 0 11px; }
 .account-unlinked { color: var(--muted); font-size: 10px; }
+.child-login-qr { display: flex; flex-direction: column; align-items: center; gap: 16px; }
+.child-login-qr svg { max-width: 100%; height: auto; }
+.child-login-qr p { max-width: 290px; margin: 0; color: var(--muted); text-align: center; font-size: 12px; line-height: 1.5; }
 
 .child-greeting { display: flex; justify-content: space-between; align-items: center; margin: 4px 0 24px; }
 .child-select-wrap { display: flex; align-items: center; gap: 14px; }
@@ -163,6 +166,9 @@ button:focus-visible, input:focus-visible, select:focus-visible { outline: 3px s
 .theme-button { min-height: 40px; display: flex; align-items: center; gap: 7px; padding: 0 12px; border-radius: 12px; border: 1px solid var(--line); color: var(--accent-dark); background: white; font-size: 11px; font-weight: 700; }
 .parent-action-row { display: flex; gap: 9px; justify-content: flex-end; margin-top: -36px; }
 .parent-action-row .button { min-height: 39px; }
+.family-sharing-card { display: flex; align-items: center; justify-content: space-between; gap: 16px; margin-top: 24px; }
+.family-sharing-card p { margin: 5px 0 0; color: var(--muted); font-size: 12px; }
+.family-sharing-actions { display: flex; flex-wrap: wrap; gap: 8px; }
 .parent-section { margin-top: 34px; }
 .section-caption { color: var(--muted); font-size: 10px; display: flex; align-items: center; gap: 6px; }
 .green-dot { width: 8px; height: 8px; border-radius: 50%; background: #72b889; }
@@ -260,6 +266,7 @@ button:focus-visible, input:focus-visible, select:focus-visible { outline: 3px s
   .child-side-column { display: grid; grid-template-columns: 1fr 1fr; gap: 11px; }
   .tip-card { margin-top: 0; align-items: flex-start; }
   .parent-action-row { margin-top: 15px; justify-content: flex-start; }
+  .family-sharing-card { align-items: flex-start; flex-direction: column; }
   .parent-heading h1 { font-size: 25px; }
 }
 @media (max-width: 560px) {
@@ -306,6 +313,9 @@ button:focus-visible, input:focus-visible, select:focus-visible { outline: 3px s
   .parent-action-row .button { flex: 1; padding: 0 9px; min-height: 39px; font-size: 10px; }
   .parent-section { margin-top: 26px; }
   .section-caption { display: none; }
+  .child-account-row { flex-wrap: wrap; padding: 9px 0; }
+  .child-account-row .child-account-copy { flex-basis: calc(100% - 58px); }
+  .child-account-row .button { flex: 1; }
   .children-grid { grid-template-columns: 1fr 1fr; gap: 9px; }
   .child-status-card { padding: 12px; border-radius: 16px; }
   .child-status-card .avatar { width: 43px; height: 43px; }
