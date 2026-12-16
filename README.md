@@ -43,8 +43,9 @@ Barnekontoer er knyttet til familien som opprettet dem; barnekontoen kan bare se
 
 Produksjonsoppsettet for `husvenn-d4276`, inkludert konsollsjekkliste,
 tilgangsroller, deploy og kostnadsvarsler, er dokumentert i
-[gcp-and-firebase.md](gcp-and-firebase.md). Vertex AI er valgfritt og er ikke
-aktivert i det nåværende produksjonsoppsettet. Etter engangsoppsett av GitHub
+[gcp-and-firebase.md](gcp-and-firebase.md). Vertex AI brukes til
+oppgaveillustrasjoner og er begrenset til 20 bilder per familie per UTC-døgn,
+160 per UTC-måned og 3 per rullerende minutt. Etter engangsoppsett av GitHub
 Workload Identity Federation og `VITE_FIREBASE_API_KEY`-repository-variabel
 beskrevet der, deployer en vellykket push til `main` Hosting, Cloud Functions
 og Firestore-/Storage-reglene automatisk.
@@ -55,7 +56,7 @@ og Firestore-/Storage-reglene automatisk.
 4. Aktiver Cloud Firestore og Cloud Storage. Firebase Admin SDK skriver data via funksjonen; `backend/firestore.rules` og `backend/storage.rules` blokkerer direkte klienttilgang. Deploy begge regelsettene.
 5. Kopier `frontend/.env.example` til `frontend/.env.local`, og fyll inn API-nøkkel, Auth-domene, prosjekt-ID, app-ID og Functions-URL. Frontendens `VITE_API_URL` skal ende på `/api`-funksjonens URL, for eksempel `https://europe-west1-PROSJEKT.cloudfunctions.net/api`.
 6. Kopier `backend/functions/.env.example` til `backend/functions/.env`. Sett `ALLOWED_ORIGINS` til kommaseparerte, eksakte nettadresser for lokal utvikling og produksjonsdomenet. Sett `VERTEX_AI_LOCATION` til en region som støtter Imagen.
-7. Aktiver **Vertex AI API** hvis AI-bilder skal brukes. Opprett en egen runtime-servicekonto for funksjonen, gi den bare nødvendige roller for Firestore, Firebase Authentication, Storage og eventuelt Vertex AI, og sett `FUNCTIONS_SERVICE_ACCOUNT` og `HUSVENN_STORAGE_BUCKET` i `backend/functions/.env`. For QR-innlogging trenger runtime-kontoen også `roles/iam.serviceAccountTokenCreator` på seg selv og aktivert IAM Service Account Credentials API; se [oppsettguiden](gcp-and-firebase.md). Bruk bucket-navnet som vises i Firebase Console. Ikke bruk service account-nøkler. Bildemodellen bruker betalt Vertex AI; hver opprettet oppgave ber om én illustrasjon.
+7. Aktiver **Vertex AI API** for AI-bilder. Opprett en egen runtime-servicekonto for funksjonen, gi den bare nødvendige roller for Firestore, Firebase Authentication, Storage og Vertex AI (`roles/aiplatform.user`), og sett `FUNCTIONS_SERVICE_ACCOUNT` og `HUSVENN_STORAGE_BUCKET` i `backend/functions/.env`. For QR-innlogging trenger runtime-kontoen også `roles/iam.serviceAccountTokenCreator` på seg selv og aktivert IAM Service Account Credentials API; se [oppsettguiden](gcp-and-firebase.md). Bruk bucket-navnet som vises i Firebase Console. Ikke bruk service account-nøkler. Serveren krever innlogging og begrenser bildegenerering til 20 per familie per UTC-døgn, 160 per UTC-måned og 3 per rullerende minutt.
 8. Bygg og deploy backend og regelsett med `npm run deploy --workspace backend/functions`. Fra repo-roten deployes frontend med `npm run build --workspace frontend && firebase deploy --only hosting`.
 9. Kopier Hosting-domenet inn i `ALLOWED_ORIGINS` og Auth **Authorized domains**, og bygg/deploy backend på nytt etter endring. Konfigurer frontendens `VITE_API_URL` til den deployede `api`-funksjonen; bygg frontend på nytt etter miljøendringer.
 
@@ -69,4 +70,6 @@ For push: Aktiver Firebase Cloud Messaging API, opprett eller hent web push-nøk
 
 ## AI-bilder
 
-Backend ber Vertex AI Imagen om en enkel, kvadratisk illustrasjon uten tekst, lagrer bildet i Firebase Storage og legger en nedlastingslenke på oppgaven. Oppgaven lagres selv om bildegenerering feiler; feilen vises i appen. Bruk en Vertex AI-region og modell som er tilgjengelig for Google Cloud-prosjektet. AI-genererte illustrasjoner bruker bearer-lenker, så ikke legg personopplysninger i oppgavetittel eller beskrivelse; teksten sendes også til Vertex AI.
+Backend ber Vertex AI Imagen om en enkel, kvadratisk illustrasjon uten tekst, lagrer bildet i Firebase Storage og legger en nedlastingslenke på oppgaven. Oppgaven lagres selv om bildegenerering feiler; feilen vises i appen. Bruk en Vertex AI-region og modell som er tilgjengelig for Google Cloud-prosjektet. AI-genererte illustrasjoner bruker bearer-lenker, så ikke legg personopplysninger i oppgavetittel eller beskrivelse; teksten sendes også til Vertex AI. En gyldig Firebase-innlogging kreves. Serveren tillater maks. 20 bildegenereringer per familie per UTC-døgn, 160 per UTC-kalendermåned og 3 i et rullerende minutt. Med ca. $0,04 per Imagen 3-bilde er månedsgrensen omtrent $6,40 per familie, før lagring og nettverk.
+
+Telleren ligger i Firestore i `imageGenerationQuotas/{familyUid}`. Dagstelleren nullstilles automatisk ved ny UTC-dag, og månedstelleren ved ny UTC-måned. For å nullstille begge manuelt: Firebase Console → **Firestore Database → Data** → `imageGenerationQuotas` → dokumentet med familiens ID (`familyUid`); sett `dailyCount` og `monthlyCount` til `0`, og oppdater `date` (`YYYY-MM-DD`) og `month` (`YYYY-MM`) til dagens UTC-dato/måned. La `requestTimestamps` stå urørt for å beholde minuttbegrensningen.

@@ -18,7 +18,7 @@ ressursene på nytt.
 | Firebase Hosting | `https://husvenn-d4276.web.app` |
 | Google-innlogging | Aktivert |
 | E-post/passord | Må aktiveres for barnekontoer |
-| Vertex AI / Imagen | Ikke aktivert; AI-bildegenerering er dermed ikke tilgjengelig ennå |
+| Vertex AI / Imagen | Aktivert for oppgaveillustrasjoner; runtime har `roles/aiplatform.user` |
 
 Bruk europeiske regioner konsekvent. Firestore og Storage kan ikke flyttes til en
 annen region etter opprettelse uten å opprette nye ressurser og migrere data.
@@ -69,6 +69,9 @@ Nødvendige runtime-tilganger (kontroller/oppdater dem i IAM før deploy):
   Firebase Cloud Messaging API. Meldinger i appen fungerer også uten denne tilgangen.
 - Kun på Storage-bucketen: `Storage Object Admin`
   (`roles/storage.objectAdmin`) for private fullføringsbilder og illustrasjoner.
+- Prosjektnivå: `Vertex AI User` (`roles/aiplatform.user`) for
+  Imagen-bildegenerering. Funksjonen begrenser dette til maks. 20 bilder per
+  familie per UTC-døgn, 160 per UTC-måned og 3 i et rullerende minutt.
 - Deployeren `tysseng@gmail.com` har `Service Account User` på App Engine
   standardtjenestekonto og `Service Usage Consumer` på prosjektet for å kunne
   deploye. Ikke gi bredere prosjektroller enn nødvendig.
@@ -354,12 +357,15 @@ kontrollert at den hører til deploy-operasjonen. Ikke bruk `Owner` eller
   blokkerer klientskriving og -lesing.
 - Fullføringsbilder lagres privat. Storage-reglene nekter direkte klienttilgang;
   appen henter bildet gjennom et autentisert API-kall.
+- Oppgaveillustrasjoner krever en gyldig, tilbakekallingssjekket Firebase-ID-token
+  for en forelder. Serveren håndhever i tillegg atomiske grenser på 20
+  genereringer per familie per UTC-døgn, 160 per UTC-måned og 3 i et rullerende
+  minutt, også på tvers av samtidige forespørsler og funksjonsinstanser.
 - AI-genererte oppgaveillustrasjoner bruker nedlastingslenker med bearer-token.
   Ikke bruk personnavn, adresser eller annen sensitiv informasjon i
   oppgavetittel/-beskrivelse. Hvis Imagen aktiveres, sendes teksten til Vertex AI.
-- Vertex AI er foreløpig ikke aktivert eller gitt IAM-tilgang. AI-bildekall vil
-  feile, men oppgaven skal fortsatt lagres og appen viser feilen. Vanlige
-  emoji-illustrasjoner krever ikke Vertex AI.
+- Hvis API eller IAM-tilgang mangler, oppgaven lagres fortsatt og appen viser
+  feilen. Vanlige emoji-illustrasjoner krever ikke Vertex AI.
 
 ## Kostnader og kvoter
 
@@ -368,6 +374,8 @@ familiebruk forventes å være lav, men det er ingen garanti for null kostnad.
 Cloud Functions, Firestore, Hosting, Storage, nettverkstrafikk, bygg og
 eventuell Imagen-bruk kan medføre kostnader. Storage i Europa og utgående trafikk
 kan koste selv om databasen er liten.
+Med ca. $0,04 per Imagen 3-bilde gir grensen på 160 bilder omtrent $6,40 per
+familie per UTC-måned i bildegenerering, før lagring og nettverk.
 
 Sett et budsjett og varsler i **Google Cloud Console → Billing → Budgets &
 alerts**. Et budsjett varsler, men stopper ikke automatisk forbruk. Følg med på
@@ -376,9 +384,16 @@ begrenser samtidighet, men er ikke en kostnadsgrense. Artifact Registry har en
 oppryddingspolicy som fjerner containerbilder etter én dag; ikke slett repository
 eller funksjonsressurser manuelt for å forsøke å styre regningen.
 
-Hold Imagen avslått inntil den faktisk trengs. Når den aktiveres, må
-Vertex AI API være aktivert og runtime-tjenestekontoen få bare nødvendig
-Vertex AI-tilgang; bildegenerering er en betalt funksjon.
+Imagen er aktivert for oppgaveillustrasjoner. Vertex AI API må være aktivert og
+runtime-tjenestekontoen ha `roles/aiplatform.user`; bildegenerering er en betalt
+funksjon. For å aktivere dette på nytt i et prosjekt:
+
+```sh
+gcloud services enable aiplatform.googleapis.com --project=husvenn-d4276
+gcloud projects add-iam-policy-binding husvenn-d4276 \
+  --member=serviceAccount:husvenn-runtime@husvenn-d4276.iam.gserviceaccount.com \
+  --role=roles/aiplatform.user
+```
 
 ## Røyketest etter deploy
 

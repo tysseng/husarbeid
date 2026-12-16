@@ -217,7 +217,7 @@ button:focus-visible, input:focus-visible, select:focus-visible { outline: 3px s
 .payout-amount strong { font: 800 25px Manrope, sans-serif; color: var(--accent-dark); letter-spacing: -.6px; }
 .text-button { display: flex; align-items: center; justify-content: center; gap: 4px; width: 100%; margin-top: 12px; padding: 5px; border: 0; background: none; color: #77827a; font-size: 10px; font-weight: 600; }
 .activity-list { display: flex; flex-direction: column; margin-top: 12px; }
-.activity-item { display: flex; align-items: center; gap: 9px; min-height: 48px; border-top: 1px solid #f0f1ed; }
+.activity-item { display: flex; align-items: center; gap: 9px; min-height: 48px; padding: 6px 0; border-top: 1px solid #f0f1ed; }
 .activity-item > div { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
 .activity-item strong { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; font-size: 10px; }
 .activity-item strong span { color: var(--muted); font-weight: 400; }

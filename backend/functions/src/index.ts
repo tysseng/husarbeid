@@ -29,6 +29,9 @@ declare global {
 }
 
 const app = express();
+const imageGenerationDailyLimit = 20;
+const imageGenerationMonthlyLimit = 160;
+const imageGenerationPerMinuteLimit = 3;
 const allowedOrigins = (process.env.ALLOWED_ORIGINS ?? "http://localhost:5173,http://localhost:4173")
   .split(",")
   .map((origin) => origin.trim())
@@ -816,16 +819,87 @@ app.get("/api/images/completion/:completionId", requireParent, async (req, res, 
   }
 });
 
+async function consumeImageGenerationQuota(
+  familyUid: string,
+  now: Date,
+): Promise<{ exceeded: "monthly" | "daily" | "minute"; retryAfterSeconds?: number } | null> {
+  const db = getFirestore();
+  const quotaRef = db.collection("imageGenerationQuotas").doc(familyUid);
+  const day = now.toISOString().slice(0, 10);
+  const month = now.toISOString().slice(0, 7);
+  const timestamp = now.getTime();
+  let exceeded: { exceeded: "monthly" | "daily" | "minute"; retryAfterSeconds?: number } | null = null;
+
+  await db.runTransaction(async (transaction) => {
+    const snapshot = await transaction.get(quotaRef);
+    const quota = snapshot.data();
+    const dailyCount = quota?.date === day && Number.isInteger(quota.dailyCount) ? quota.dailyCount as number : 0;
+    const monthlyCount = quota?.month === month && Number.isInteger(quota.monthlyCount) ? quota.monthlyCount as number : 0;
+    const requestTimestamps = Array.isArray(quota?.requestTimestamps)
+      ? quota.requestTimestamps.filter((value: unknown) =>
+        typeof value === "number" && Number.isSafeInteger(value) && value > timestamp - 60_000)
+      : [];
+
+    if (monthlyCount >= imageGenerationMonthlyLimit) {
+      const nextMonth = Date.UTC(now.getUTCFullYear(), now.getUTCMonth() + 1, 1);
+      exceeded = { exceeded: "monthly", retryAfterSeconds: Math.ceil((nextMonth - timestamp) / 1000) };
+      return;
+    }
+    if (dailyCount >= imageGenerationDailyLimit) {
+      const nextDay = Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate() + 1);
+      exceeded = { exceeded: "daily", retryAfterSeconds: Math.ceil((nextDay - timestamp) / 1000) };
+      return;
+    }
+    if (requestTimestamps.length >= imageGenerationPerMinuteLimit) {
+      exceeded = {
+        exceeded: "minute",
+        retryAfterSeconds: Math.max(1, Math.ceil((requestTimestamps[0] + 60_000 - timestamp) / 1000)),
+      };
+      return;
+    }
+
+    transaction.set(quotaRef, {
+      date: day,
+      dailyCount: dailyCount + 1,
+      month,
+      monthlyCount: monthlyCount + 1,
+      requestTimestamps: [...requestTimestamps, timestamp],
+      updatedAt: now.toISOString(),
+    });
+  });
+  return exceeded;
+}
+
 app.post("/api/images/chore", requireParent, async (req, res, next) => {
   const uid = getFamilyUid(req, res);
-  if (!uid) return;
-  const title = typeof req.body?.title === "string" ? req.body.title.trim().slice(0, 100) : "";
-  const description = typeof req.body?.description === "string" ? req.body.description.trim().slice(0, 250) : "";
-  if (!title) {
-    res.status(400).json({ error: "A chore title is required." });
+  if (!uid || !req.uid) return;
+  const rawTitle = req.body?.title;
+  const rawDescription = req.body?.description ?? "";
+  if (
+    typeof rawTitle !== "string"
+    || !rawTitle.trim()
+    || rawTitle.length > 100
+    || typeof rawDescription !== "string"
+    || rawDescription.length > 250
+  ) {
+    res.status(400).json({ error: "A valid chore title and description are required." });
     return;
   }
+  const title = rawTitle.trim();
+  const description = rawDescription.trim();
   try {
+    const quotaExceeded = await consumeImageGenerationQuota(uid, new Date());
+    if (quotaExceeded) {
+      res.set("Retry-After", String(quotaExceeded.retryAfterSeconds));
+      if (quotaExceeded.exceeded === "minute") {
+        res.status(429).json({ error: "Image generation is limited to 3 requests per minute per family." });
+      } else if (quotaExceeded.exceeded === "daily") {
+        res.status(429).json({ error: "The daily image generation limit of 20 per family has been reached." });
+      } else {
+        res.status(429).json({ error: "The monthly image generation limit of 160 per family has been reached." });
+      }
+      return;
+    }
     const projectId = process.env.GCLOUD_PROJECT;
     if (!projectId) throw new Error("Missing Google Cloud project configuration.");
     const location = process.env.VERTEX_AI_LOCATION ?? "europe-west4";
