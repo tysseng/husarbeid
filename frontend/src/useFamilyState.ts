@@ -91,6 +91,7 @@ export function useFamilyState({ sessionKey, enabled, load, save, onError }: Opt
 
   return {
     family: currentDraft?.state ?? query.data,
+    hasUnsavedChanges: Boolean(currentDraft || isSaving),
     error: query.error,
     retry: query.refetch,
     updateFamily,

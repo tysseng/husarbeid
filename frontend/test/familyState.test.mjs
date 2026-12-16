@@ -110,6 +110,7 @@ test("cancels stale reads, debounces edits and refreshes after saving", async (t
   const stale = deferred();
   let signal;
   const app = await setup(t);
+  assert.equal(app.value.hasUnsavedChanges, false);
   await app.rerender({
     load: t.mock.fn((nextSignal) => { signal = nextSignal; return stale.promise; }),
   });
@@ -119,6 +120,7 @@ test("cancels stale reads, debounces edits and refreshes after saving", async (t
   const normalized = { ...initial, theme: "berry", children: [{ id: "child", name: "Updated" }] };
   await app.rerender({ save: t.mock.fn(() => saved.promise) });
   await app.edit((state) => ({ ...state, theme: "ocean" }));
+  assert.equal(app.value.hasUnsavedChanges, true);
   assert.equal(signal.aborted, true);
   stale.resolve(initial);
   await app.flush();
@@ -128,6 +130,7 @@ test("cancels stale reads, debounces edits and refreshes after saving", async (t
   await app.edit((state) => ({ ...state, theme: "berry" }));
   await app.tick(500);
   assert.equal(app.props.save.mock.callCount(), 1);
+  assert.equal(app.value.hasUnsavedChanges, true);
   assert.equal(app.props.save.mock.calls[0].arguments[0].theme, "berry");
   await app.rerender({ load: t.mock.fn(async () => normalized) });
   await act(async () => { focusManager.onFocus(); });
@@ -136,6 +139,7 @@ test("cancels stale reads, debounces edits and refreshes after saving", async (t
   saved.resolve();
   await app.flush();
   assert.deepEqual(app.value.family, normalized);
+  assert.equal(app.value.hasUnsavedChanges, false);
 });
 
 test("serializes saves and retains edits made during an in-flight save", async (t) => {
@@ -167,6 +171,7 @@ test("reports refresh/save errors and preserves unsaved edits", async (t) => {
   await app.tick(500);
   assert.equal(app.value.family.theme, "ocean");
   assert.equal(app.props.onError.mock.calls.at(-1).arguments[0], "Save failed");
+  assert.equal(app.value.hasUnsavedChanges, true);
 });
 
 test("does not leak drafts or save responses into another session", async (t) => {

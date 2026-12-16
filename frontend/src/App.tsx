@@ -4,7 +4,6 @@ import {
   Check,
   ClipboardList,
   Copy,
-  Download,
   History,
   House,
   LogIn,
@@ -12,7 +11,6 @@ import {
   Pencil,
   Plus,
   Settings2,
-  UserRound,
   UserPlus,
   Users,
   X,
@@ -50,12 +48,8 @@ import type { Chore, FamilyState, Routine } from "./types";
 import { UserAdminView } from "./UserAdminView";
 import { useChildLogin } from "./useChildLogin";
 import { useFamilyState } from "./useFamilyState";
+import { installAppRefresh } from "./appRefresh";
 import { Button, Card, Modal } from "./ui";
-
-interface BeforeInstallPromptEvent extends Event {
-  prompt: () => Promise<void>;
-  userChoice: Promise<{ outcome: "accepted" | "dismissed"; platform: string }>;
-}
 
 function App() {
   const [view, setView] = useState<View>("parent");
@@ -91,8 +85,6 @@ function App() {
   const [familyInviteCode, setFamilyInviteCode] = useState("");
   const [childLoginUrl, setChildLoginUrl] = useState("");
   const [childLoginName, setChildLoginName] = useState("");
-  const [installPrompt, setInstallPrompt] = useState<BeforeInstallPromptEvent | null>(null);
-  const [showInstallHelp, setShowInstallHelp] = useState(false);
   const parentProfilePromptedFor = useRef<string | null>(null);
   const notify = useCallback((message: string) => setNotice(message), []);
   const { status: childLoginStatus, message: childLoginMessage } = useChildLogin(redeemChildLoginLink, notify);
@@ -105,6 +97,10 @@ function App() {
   });
   const family = familyState.family ?? emptyFamily;
   const { updateFamily, replaceFamily } = familyState;
+  const refreshBlocked = useRef(false);
+  refreshBlocked.current = familyState.hasUnsavedChanges || accountActionPending;
+
+  useEffect(() => installAppRefresh(() => !refreshBlocked.current), []);
 
   const selectedChild = account?.role === "child"
     ? family.children.find((child) => child.id === account.childId)
@@ -213,23 +209,6 @@ function App() {
     const timer = window.setTimeout(() => setNotice(""), 3800);
     return () => window.clearTimeout(timer);
   }, [notice]);
-
-  useEffect(() => {
-    const handleInstallPrompt = (event: Event) => {
-      event.preventDefault();
-      setInstallPrompt(event as BeforeInstallPromptEvent);
-    };
-    const handleAppInstalled = () => {
-      setInstallPrompt(null);
-      notify("Husvenn er lagt til på hjem-skjermen.");
-    };
-    window.addEventListener("beforeinstallprompt", handleInstallPrompt);
-    window.addEventListener("appinstalled", handleAppInstalled);
-    return () => {
-      window.removeEventListener("beforeinstallprompt", handleInstallPrompt);
-      window.removeEventListener("appinstalled", handleAppInstalled);
-    };
-  }, [notify]);
 
   useEffect(() => {
     if (account?.role !== "child" || !user || !("Notification" in window)
@@ -625,36 +604,6 @@ function App() {
     setView(nextRole);
   }
 
-  async function addToHomeScreen() {
-    if (!installPrompt) {
-      setShowInstallHelp(true);
-      return;
-    }
-
-    setInstallPrompt(null);
-    try {
-      await installPrompt.prompt();
-      await installPrompt.userChoice;
-    } catch (error: unknown) {
-      notify(error instanceof Error ? `Kunne ikke legge til Husvenn: ${error.message}` : "Kunne ikke legge til Husvenn.");
-    }
-  }
-
-  const installButton = (
-    <button className="sync-chip install-chip" title="Legg på hjem-skjerm" onClick={() => void addToHomeScreen()}>
-      <Download size={15} /><span>Legg på hjem-skjerm</span>
-    </button>
-  );
-  const installHelp = showInstallHelp && (
-    <Modal title="Legg på hjem-skjerm" onClose={() => setShowInstallHelp(false)}>
-      {/iphone|ipad|ipod/i.test(navigator.userAgent) || (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1) ? (
-        <p>Trykk på Del-knappen i nettleseren, velg «Legg til på Hjem-skjerm» og trykk på «Legg til».</p>
-      ) : (
-        <p>Åpne nettlesermenyen og velg «Installer app» eller «Legg til på startskjermen». I Safari på Mac velger du Arkiv og deretter «Legg til i Dock».</p>
-      )}
-      <Button onClick={() => setShowInstallHelp(false)}>OK</Button>
-    </Modal>
-  );
   const signOut = () => void signOutUser().catch((error: unknown) =>
     notify(error instanceof Error ? error.message : "Kunne ikke logge ut."));
 
@@ -703,10 +652,8 @@ function App() {
             ) : (
               <p>Henter familien din …</p>
             )}
-            {installButton}
           </Card>
         </main>
-        {installHelp}
         {notice && <div className="toast" role="status">{notice}<button onClick={() => setNotice("")} aria-label="Lukk melding"><X size={15} /></button></div>}
       </div>
     );
@@ -720,7 +667,6 @@ function App() {
           <span>husvenn<span className="brand-period">.</span></span>
         </div>
         <div className="topbar-actions">
-          {installButton}
           <button className="sync-chip" title={account?.role === "child" ? "Slå på pushvarsler om utbetaling" : "Slå på påminnelser"} onClick={() => {
             const enable = account?.role === "child" ? registerPayoutPush(true) : enableNotifications();
             void enable.then(() => notify("Varsler er slått på.")).catch((error: unknown) => notify(error instanceof Error ? error.message : "Kunne ikke slå på varsler."));
@@ -728,7 +674,7 @@ function App() {
             <Bell size={15} /><span>Varsler</span>
           </button>
           <button className="sync-chip" onClick={signOut} title="Logg ut" aria-label="Logg ut">
-            <UserRound size={15} /> <span>{account?.role === "child" ? selectedChild?.name ?? "Innlogget" : parentDisplayName.split(" ")[0] || "Innlogget"}</span><LogOut size={14} />
+            <LogOut size={15} /><span>Logg ut</span>
           </button>
           {account?.role !== "child" && (
             <div className="role-switch" aria-label="Velg visning">
@@ -739,7 +685,6 @@ function App() {
         </div>
       </header>
 
-      {installHelp}
       <main className="main-content">
         {account?.role === "child" && <PayoutNotifications key={user.uid} userId={user.uid} onError={notify} />}
         {activeTab === "child" ? (

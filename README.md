@@ -16,6 +16,7 @@ Appen ligger på [husvenn-d4276.web.app](https://husvenn-d4276.web.app/).
 - Foreldre logger inn med Google, og hvert barn har en egen e-post-/passordkonto. Barnas lokale Firebase-økt bruker refresh tokens og varer til en forelder logger dem ut fra foreldrevisningen.
 - Innlogging med Firebase gir familiespesifikk skylagring. Nye oppgaver kan få AI-genererte illustrasjoner via Vertex AI Imagen.
 - Familievisningene henter oppdaterte oppgaver, godkjenninger og saldo hvert 60. sekund mens appen er synlig, når appen får fokus igjen og når nettforbindelsen kommer tilbake. Lokale endringer lagres etter 500 ms; bakgrunnsoppdateringer venter til endringene er lagret.
+- Appen henter appfilene uten hurtigbuffer ved hver oppstart og laster hele appen på nytt etter minst 15 minutter i bakgrunnen eller når nettleseren gjenoppretter en gammel side. Automatisk omlasting venter på nettforbindelse og at lokale endringer er lagret.
 - Firebase Hosting, Firestore, Storage og Cloud Functions-oppsett finnes i repoet. GitHub Actions bygger frontend og backend ved push og pull request.
 
 ## Lokal utvikling
