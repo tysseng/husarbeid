@@ -1,6 +1,6 @@
 # Husvenn
 
-En mobilvennlig husarbeid-app for familier. Frontend og Firebase-backend ligger i hver sin mappe (`frontend/` og `backend/`). Appen kan installeres på iPhone/iPad fra Safari og krever Google-innlogging og backend.
+En mobilvennlig husarbeid-app for familier. Frontend og Firebase-backend ligger i hver sin mappe (`frontend/` og `backend/`). Appen kan installeres på iPhone/iPad fra Safari og krever Firebase-innlogging og backend.
 
 ## Funksjoner
 
@@ -9,7 +9,8 @@ En mobilvennlig husarbeid-app for familier. Frontend og Firebase-backend ligger 
 - Repeterende oppgaver får en fristdag; foreldrene kan velge om barnet bare kan registrere oppgaven på selve fristdagen.
 - Basisoppgaver kan sjekkes av daglig. Foreldre ser grønn status når alle dagens basisoppgaver er fullført, og kan fjerne en oppgave for én dag eller alle dager.
 - Tre fargetemaer, store berøringsmål og responsivt grensesnitt.
-- Innlogging med Google/Firebase gir familiespesifikk skylagring. Nye oppgaver kan få AI-genererte illustrasjoner via Vertex AI Imagen.
+- Foreldre logger inn med Google, og hvert barn har en egen e-post-/passordkonto. Barnas lokale Firebase-økt bruker refresh tokens og varer til en forelder logger dem ut fra foreldrevisningen.
+- Innlogging med Firebase gir familiespesifikk skylagring. Nye oppgaver kan få AI-genererte illustrasjoner via Vertex AI Imagen.
 - Firebase Hosting, Firestore, Storage og Cloud Functions-oppsett finnes i repoet. GitHub Actions bygger frontend og backend ved push og pull request.
 
 ## Lokal utvikling
@@ -25,11 +26,11 @@ Konfigurer Firebase-variablene i `frontend/.env.local` før du åpner adressen V
 
 ## Kom i gang med familien
 
-1. Åpne `https://husvenn-d4276.web.app` og velg **Logg inn med Google**. Logg inn med foreldrekontoen du vil bruke. Første innlogging oppretter Firebase-brukeren automatisk; det trengs ingen manuell brukeropprettelse.
-2. I **Forelder**-visningen velger du **Legg til barn**, skriver inn navnet og bekrefter. Gjenta for hvert barn.
-3. Velg **Barn** for å bytte til barnevisningen. På andre enheter må du logge inn med samme foreldrekonto for å se samme familie.
+1. Åpne `https://husvenn-d4276.web.app` og velg **Logg inn med Google**. Logg inn med foreldrekontoen du vil bruke. Første innlogging oppretter Firebase-brukeren automatisk.
+2. I **Forelder**-visningen velger du **Legg til barn**, skriver inn navn, barnets e-post og et startpassord. Gi barnet passordet; barnet logger deretter inn fra appens e-post-/passordskjema. Eksisterende barneprofiler uten konto kan kobles til med **Opprett konto** under **Barnekontoer**.
+3. Foreldre kan velge **Logg ut** under **Barnekontoer** for å tilbakekalle barnets refresh tokens på alle enheter. Barnets lokale økt har ingen fast utløpstid, men kan tilbakekalles av foreldre eller Firebase.
 
-Barna er profiler, ikke egne innlogginger. Alle som bruker den innloggede kontoen kan bytte til foreldrevisningen og endre data. Hver Google-konto har sin egen familie; det finnes foreløpig ingen delt familie mellom separate foreldrekontoer. Tidligere lokale demodata importeres ikke automatisk.
+Barnekontoer er knyttet til familien som opprettet dem; barnekontoen kan bare se barnets egne oppgaver og registreringer. Foreldre bruker sin Google-konto for familieadministrasjon. Hver foreldrekonto har sin egen familie; det finnes foreløpig ingen delt familie mellom separate foreldrekontoer. Tidligere lokale demodata importeres ikke automatisk.
 
 ## Firebase og Cloud Functions
 
@@ -43,7 +44,7 @@ og Firestore-/Storage-reglene automatisk.
 
 1. Opprett et Firebase-prosjekt på [Firebase Console](https://console.firebase.google.com/), velg en europeisk region, og oppgrader til Blaze-planen. Cloud Functions og Vertex AI krever fakturering.
 2. Installer Firebase CLI og logg inn: `npm install -g firebase-tools && firebase login`.
-3. Kopier `.firebaserc.example` til `.firebaserc` og sett prosjekt-ID. Opprett en web-app i Firebase Console; aktiver Google som innloggingsleverandør og legg til appens domene under **Authentication → Settings → Authorized domains**.
+3. Kopier `.firebaserc.example` til `.firebaserc` og sett prosjekt-ID. Opprett en web-app i Firebase Console; aktiver Google og **Email/Password** som innloggingsleverandører, og legg til appens domene under **Authentication → Settings → Authorized domains**.
 4. Aktiver Cloud Firestore og Cloud Storage. Firebase Admin SDK skriver data via funksjonen; `backend/firestore.rules` og `backend/storage.rules` blokkerer direkte klienttilgang. Deploy begge regelsettene.
 5. Kopier `frontend/.env.example` til `frontend/.env.local`, og fyll inn API-nøkkel, Auth-domene, prosjekt-ID, app-ID og Functions-URL. Frontendens `VITE_API_URL` skal ende på `/api`-funksjonens URL, for eksempel `https://europe-west1-PROSJEKT.cloudfunctions.net/api`.
 6. Kopier `backend/functions/.env.example` til `backend/functions/.env`. Sett `ALLOWED_ORIGINS` til kommaseparerte, eksakte nettadresser for lokal utvikling og produksjonsdomenet. Sett `VERTEX_AI_LOCATION` til en region som støtter Imagen.
@@ -51,7 +52,7 @@ og Firestore-/Storage-reglene automatisk.
 8. Bygg og deploy backend og regelsett med `npm run deploy --workspace backend/functions`. Fra repo-roten deployes frontend med `npm run build --workspace frontend && firebase deploy --only hosting`.
 9. Kopier Hosting-domenet inn i `ALLOWED_ORIGINS` og Auth **Authorized domains**, og bygg/deploy backend på nytt etter endring. Konfigurer frontendens `VITE_API_URL` til den deployede `api`-funksjonen; bygg frontend på nytt etter miljøendringer.
 
-Backend-API-et verifiserer Firebase ID-token på state- og bildekall og avviser kontoer med `role: child`; foreldre-API-et er derfor bare tilgjengelig for foreldrekontoen. Familie-state lagres i `families/{firebaseUid}`. Barnemodus i appen er en visning, ikke en separat sikkerhetsgrense eller egen barneinnlogging. Fullføringsbilder lagres privat og leveres bare via autentisert API. `/api/health` er en enkel helsesjekk. Emulatorer kan startes fra backend-katalogen med `npm run serve --workspace backend/functions` etter lokal Firebase-konfigurasjon.
+Backend-API-et verifiserer Firebase ID-token og tokenets tilbakekallingsstatus på state- og bildekall. Barnekontoer får serverstyrte `role`, `familyUid` og `childId`-claims; de kan bare lese sitt eget barns data og registrere egne oppgaver. Familie-state lagres i `families/{firebaseUid}`. Foreldre kan opprette barnekontoer og tilbakekalle barnets refresh tokens. Runtime-servicekontoen trenger Firebase Authentication Admin-tilgang for disse handlingene. Fullføringsbilder lagres privat og leveres bare via autentisert API. `/api/health` er en enkel helsesjekk. Emulatorer kan startes fra backend-katalogen med `npm run serve --workspace backend/functions` etter lokal Firebase-konfigurasjon.
 
 
 ## Installer på iPhone eller iPad

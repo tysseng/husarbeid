@@ -51,6 +51,16 @@ button:focus-visible, input:focus-visible, select:focus-visible { outline: 3px s
 .login-card { width: min(100%, 420px); padding: 32px; display: flex; flex-direction: column; align-items: flex-start; gap: 16px; }
 .login-card h1 { margin: 0; font: 800 24px Manrope, sans-serif; }
 .login-card p { margin: 0; color: var(--muted); line-height: 1.5; }
+.login-child-form { width: 100%; padding-top: 16px; border-top: 1px solid var(--line); }
+.child-account-name { font: 800 25px Manrope, sans-serif; letter-spacing: -.8px; }
+.child-account-list { padding: 8px 18px; }
+.child-account-row { min-height: 68px; display: flex; align-items: center; gap: 12px; border-bottom: 1px solid #f0f1ed; }
+.child-account-row:last-child { border-bottom: 0; }
+.child-account-copy { min-width: 0; flex: 1; display: flex; flex-direction: column; gap: 4px; }
+.child-account-copy strong { font-size: 12px; }
+.child-account-copy small { overflow: hidden; color: var(--muted); font-size: 10px; text-overflow: ellipsis; }
+.child-account-row .button { min-height: 36px; padding: 0 11px; }
+.account-unlinked { color: var(--muted); font-size: 10px; }
 
 .child-greeting { display: flex; justify-content: space-between; align-items: center; margin: 4px 0 24px; }
 .child-select-wrap { display: flex; align-items: center; gap: 14px; }

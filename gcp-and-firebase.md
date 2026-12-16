@@ -17,6 +17,7 @@ ressursene på nytt.
 | Function-URL | `https://europe-west1-husvenn-d4276.cloudfunctions.net/api` |
 | Firebase Hosting | `https://husvenn-d4276.web.app` |
 | Google-innlogging | Aktivert |
+| E-post/passord | Må aktiveres for barnekontoer |
 | Vertex AI / Imagen | Ikke aktivert; AI-bildegenerering er dermed ikke tilgjengelig ennå |
 
 Bruk europeiske regioner konsekvent. Firestore og Storage kan ikke flyttes til en
@@ -29,7 +30,7 @@ Logg inn på [Firebase Console](https://console.firebase.google.com/) og åpne
 
 1. **Project Overview → Project settings**: bekreft prosjekt-ID-en og at
    webappen bruker Firebase-prosjektet `husvenn-d4276`.
-2. **Authentication → Sign-in method**: bekreft at Google er aktivert.
+2. **Authentication → Sign-in method**: bekreft at Google og Email/Password er aktivert.
    Under **Settings → Authorized domains** skal `husvenn-d4276.web.app` og
    `husvenn-d4276.firebaseapp.com` være tillatt. Ikke legg til vilkårlige
    domener.
@@ -53,11 +54,12 @@ Funksjonen kjører som
 Default Credentials; det skal ikke opprettes eller lastes ned en
 tjenestekontonøkkel.
 
-Tilgang som er satt opp:
+Nødvendige runtime-tilganger (kontroller/oppdater dem i IAM før deploy):
 
 - Prosjektnivå: `Cloud Datastore User` (`roles/datastore.user`) for Firestore
-  og `Firebase Authentication Viewer` (`roles/firebaseauth.viewer`) for
-  verifisering av ID-token.
+  og `Firebase Authentication Admin` (`roles/firebaseauth.admin`) for
+  verifisering, opprettelse av barnekontoer og tilbakekalling av refresh tokens.
+  Den tidligere Viewer-tilgangen er ikke nok til å opprette og logge ut barn.
 - Kun på Storage-bucketen: `Storage Object Admin`
   (`roles/storage.objectAdmin`) for private fullføringsbilder og illustrasjoner.
 - Deployeren `tysseng@gmail.com` har `Service Account User` på App Engine
@@ -309,13 +311,15 @@ kontrollert at den hører til deploy-operasjonen. Ikke bruk `Owner` eller
 
 ## Sikkerhetsmodell og funksjonsbegrensninger
 
-- Google ID-token verifiseres på hvert API-kall, inkludert kontroll av tilbakekalte
-  token. Kontoer med `role: child` avvises av foreldre-API-et.
-- «Barnemodus» i appen er bare en visning, ikke en separat konto eller
-  sikkerhetsgrense. Ikke bruk den som tilgangskontroll mellom barn og foreldre.
-- Appen krever Google-innlogging og tilgjengelig backend; det finnes ingen
-  lokal demomodus. Første innlogging oppretter foreldrekontoen automatisk, og
-  barn legges til som profiler i foreldrevisningen.
+- Firebase ID-token verifiseres på hvert API-kall, inkludert kontroll av
+  tilbakekalte token. Foreldre-API-et avviser `role: child`; barnekontoer får
+  bare tilgang til sitt barns data og egne registreringer.
+- Foreldre logger inn med Google og oppretter barnets e-post-/passordkonto fra
+  foreldrevisningen. Firebase Web SDK bruker lokal persistens og refresh tokens
+  uten fast utløpstid; foreldre kan tilbakekalle dem for alle enheter fra
+  **Barnekontoer**.
+- Appen krever Firebase-innlogging og tilgjengelig backend; det finnes ingen
+  lokal demomodus. Første innlogging oppretter foreldrekontoen automatisk.
 - Familie-state lagres på backend per innlogget Firebase UID. Firestore-regler
   blokkerer klientskriving og -lesing.
 - Fullføringsbilder lagres privat. Storage-reglene nekter direkte klienttilgang;
