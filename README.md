@@ -30,10 +30,10 @@ Konfigurer Firebase-variablene i `frontend/.env.local` før du åpner adressen V
 ## Kom i gang med familien
 
 1. Åpne `https://husvenn-d4276.web.app` og velg **Logg inn med Google**. Logg inn med foreldrekontoen du vil bruke. Første innlogging oppretter Firebase-brukeren automatisk.
-2. I **Forelder**-visningen velger du **Legg til barn**, skriver inn navn, barnets e-post og et startpassord. Barnet kan logge inn med e-post og passord, eller forelderen kan vise en QR-kode fra **Barnekontoer** som barnet skanner med kameraet. QR-koden kan brukes én gang og utløper etter fem minutter. Eksisterende barneprofiler uten konto kan kobles til med **Opprett konto** under **Barnekontoer**.
-3. Foreldre kan velge **Logg ut** under **Barnekontoer** for å tilbakekalle barnets refresh tokens på alle enheter og ugyldiggjøre en aktiv QR-kode. Barnets lokale økt har ingen fast utløpstid, men kan tilbakekalles av foreldre eller Firebase.
+2. I **Brukere**-fanen velger du **Legg til barn**, skriver inn navn, barnets e-post og et startpassord. Barnet kan logge inn med e-post og passord, eller forelderen kan vise en QR-kode fra **Barnekontoer** som barnet skanner med kameraet. QR-koden kan brukes én gang og utløper etter fem minutter. Eksisterende barneprofiler uten konto kan kobles til med **Opprett konto** under **Barnekontoer**. Her kan du også redigere barnets profilnavn, figur og farge.
+3. Foreldre kan velge **Logg ut** under **Barnekontoer** i **Brukere**-fanen for å tilbakekalle barnets refresh tokens på alle enheter og ugyldiggjøre en aktiv QR-kode. Barnets lokale økt har ingen fast utløpstid, men kan tilbakekalles av foreldre eller Firebase.
 
-Barnekontoer er knyttet til familien som opprettet dem; barnekontoen kan bare se barnets egne oppgaver og registreringer. Foreldre bruker Google-kontoen sin for familieadministrasjon. Fra **Forelder**-visningen kan én forelder opprette en invitasjonskode under **Inviter forelder**. Den andre forelderen logger inn med Google, velger **Jeg har en kode** og skriver inn koden. Koden kan brukes én gang og utløper etter sju dager; kontoen som blir med må ikke ha familiedata fra før. Tidligere lokale demodata importeres ikke automatisk.
+Barnekontoer er knyttet til familien som opprettet dem; barnekontoen kan bare se barnets egne oppgaver og registreringer. Foreldre bruker Google-kontoen sin for familieadministrasjon. Fra **Brukere**-fanen kan én forelder opprette en invitasjonskode under **Inviter forelder**. Den andre forelderen logger inn med Google, velger **Jeg har en kode** og skriver inn koden. Koden kan brukes én gang og utløper etter sju dager; kontoen som blir med må ikke ha familiedata fra før. Tidligere lokale demodata importeres ikke automatisk.
 
 ## Firebase og Cloud Functions
 

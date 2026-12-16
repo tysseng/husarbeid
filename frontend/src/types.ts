@@ -26,6 +26,7 @@ export interface Chore {
   requiresPhoto?: boolean;
   assignedChildIds?: string[];
   schedule?: "daily" | "always";
+  archived?: boolean;
 }
 
 export interface Completion {

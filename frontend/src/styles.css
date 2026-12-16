@@ -163,12 +163,13 @@ button:focus-visible, input:focus-visible, select:focus-visible { outline: 3px s
 .parent-heading h1 { margin-top: 6px; font-size: 29px; }
 .parent-heading h1 span { font-size: 22px; }
 .parent-heading p { margin: 6px 0 0; color: var(--muted); font-size: 13px; }
-.theme-button { min-height: 40px; display: flex; align-items: center; gap: 7px; padding: 0 12px; border-radius: 12px; border: 1px solid var(--line); color: var(--accent-dark); background: white; font-size: 11px; font-weight: 700; }
-.parent-action-row { display: flex; gap: 9px; justify-content: flex-end; margin-top: -36px; }
+.parent-action-row { display: flex; gap: 9px; justify-content: flex-end; margin-top: 15px; }
 .parent-action-row .button { min-height: 39px; }
-.family-sharing-card { display: flex; align-items: center; justify-content: space-between; gap: 16px; margin-top: 24px; }
-.family-sharing-card p { margin: 5px 0 0; color: var(--muted); font-size: 12px; }
-.family-sharing-actions { display: flex; flex-wrap: wrap; gap: 8px; }
+.parent-empty { margin-top: 24px; padding-bottom: 20px; text-align: center; }
+.family-sharing-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 13px; }
+.family-sharing-card { display: flex; flex-direction: column; align-items: flex-start; gap: 12px; padding: 20px; }
+.family-sharing-card h3 { margin: 0; font: 700 15px Manrope, sans-serif; }
+.family-sharing-card p { flex: 1; margin: 0; color: var(--muted); font-size: 12px; line-height: 1.5; }
 .parent-section { margin-top: 34px; }
 .section-caption { color: var(--muted); font-size: 10px; display: flex; align-items: center; gap: 6px; }
 .green-dot { width: 8px; height: 8px; border-radius: 50%; background: #72b889; }
@@ -187,7 +188,6 @@ button:focus-visible, input:focus-visible, select:focus-visible { outline: 3px s
 .parent-columns { display: grid; grid-template-columns: .8fr 1.2fr; gap: 15px; margin-top: 18px; align-items: stretch; }
 .parent-panel { padding: 20px; min-width: 0; }
 .panel-heading { display: flex; justify-content: space-between; align-items: center; color: var(--accent); }
-.panel-heading .eyebrow { font-size: 9px; }
 .select-label { display: flex; flex-direction: column; gap: 6px; margin-top: 17px; font-size: 10px; color: var(--muted); font-weight: 700; }
 .select-label select { width: 100%; height: 39px; border: 1px solid var(--line); border-radius: 10px; padding: 0 10px; color: var(--ink); background: #fff; font-size: 12px; }
 .payout-amount { display: flex; flex-direction: column; gap: 2px; margin: 14px 0; padding: 13px; border-radius: 13px; background: var(--accent-pale); }
@@ -229,8 +229,6 @@ button:focus-visible, input:focus-visible, select:focus-visible { outline: 3px s
 .bottom-nav button { flex: 1; max-width: 150px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px; border: 0; border-radius: 13px; background: none; color: #9ba39d; font-size: 9px; font-weight: 600; }
 .bottom-nav button.active { color: var(--accent-dark); }
 .bottom-nav button.active svg { stroke-width: 2.5; }
-.cloud-note { position: fixed; bottom: calc(78px + env(safe-area-inset-bottom)); left: 50%; z-index: 25; transform: translateX(-50%); display: flex; align-items: center; gap: 6px; padding: 8px 12px; background: rgba(39,51,43,.9); color: white; border-radius: 20px; font-size: 9px; white-space: nowrap; box-shadow: 0 3px 12px rgba(0,0,0,.1); }
-.cloud-live { background: var(--accent-dark); }
 .toast { position: fixed; z-index: 40; bottom: calc(138px + env(safe-area-inset-bottom)); left: 50%; transform: translateX(-50%); max-width: calc(100vw - 32px); padding: 12px 15px; display: flex; align-items: center; gap: 12px; border-radius: 14px; background: #26332c; color: white; box-shadow: 0 8px 24px rgba(0,0,0,.15); font-size: 12px; }
 .toast button { display: grid; place-items: center; padding: 0; border: 0; color: white; background: transparent; }
 
@@ -266,7 +264,6 @@ button:focus-visible, input:focus-visible, select:focus-visible { outline: 3px s
   .child-side-column { display: grid; grid-template-columns: 1fr 1fr; gap: 11px; }
   .tip-card { margin-top: 0; align-items: flex-start; }
   .parent-action-row { margin-top: 15px; justify-content: flex-start; }
-  .family-sharing-card { align-items: flex-start; flex-direction: column; }
   .parent-heading h1 { font-size: 25px; }
 }
 @media (max-width: 560px) {
@@ -307,8 +304,6 @@ button:focus-visible, input:focus-visible, select:focus-visible { outline: 3px s
   .routine-card { min-height: 64px; }
   .parent-heading h1 { font-size: 22px; }
   .parent-heading p { font-size: 11px; }
-  .theme-button { width: 39px; height: 39px; min-height: 39px; padding: 0; justify-content: center; }
-  .theme-button span { display: none; }
   .parent-action-row { gap: 7px; }
   .parent-action-row .button { flex: 1; padding: 0 9px; min-height: 39px; font-size: 10px; }
   .parent-section { margin-top: 26px; }
@@ -316,6 +311,7 @@ button:focus-visible, input:focus-visible, select:focus-visible { outline: 3px s
   .child-account-row { flex-wrap: wrap; padding: 9px 0; }
   .child-account-row .child-account-copy { flex-basis: calc(100% - 58px); }
   .child-account-row .button { flex: 1; }
+  .family-sharing-grid { grid-template-columns: 1fr; }
   .children-grid { grid-template-columns: 1fr 1fr; gap: 9px; }
   .child-status-card { padding: 12px; border-radius: 16px; }
   .child-status-card .avatar { width: 43px; height: 43px; }
@@ -340,7 +336,6 @@ button:focus-visible, input:focus-visible, select:focus-visible { outline: 3px s
   .parent-footer span::after { content: "En god vane om gangen"; font-size: 9px; }
   .bottom-nav { height: calc(68px + env(safe-area-inset-bottom)); padding-left: 14px; padding-right: 14px; }
   .bottom-nav button { min-height: 58px; }
-  .cloud-note { bottom: calc(73px + env(safe-area-inset-bottom)); }
   .toast { bottom: calc(127px + env(safe-area-inset-bottom)); }
 }
 

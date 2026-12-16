@@ -315,7 +315,7 @@ kontrollert at den hører til deploy-operasjonen. Ikke bruk `Owner` eller
   tilbakekalte token. Foreldre-API-et avviser `role: child`; barnekontoer får
   bare tilgang til sitt barns data og egne registreringer.
 - Foreldre logger inn med Google og oppretter barnets e-post-/passordkonto fra
-  foreldrevisningen. Firebase Web SDK bruker lokal persistens og refresh tokens
+  **Brukere**-fanen. Firebase Web SDK bruker lokal persistens og refresh tokens
   uten fast utløpstid; foreldre kan tilbakekalle dem for alle enheter fra
   **Barnekontoer**.
 - Appen krever Firebase-innlogging og tilgjengelig backend; det finnes ingen

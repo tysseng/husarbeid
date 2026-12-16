@@ -26,6 +26,7 @@ import {
   Trash2,
   Trophy,
   UserPlus,
+  Users,
   Wallet,
   X,
 } from "lucide-react";
@@ -79,7 +80,8 @@ const weekdays = [
   { id: 7, short: "Sø", name: "Søndag" },
 ];
 type Role = "child" | "parent";
-type Dialog = "chore" | "routine" | "child" | "child-login" | "theme" | "parent-invite" | "join-family" | null;
+type View = Role | "admin";
+type Dialog = "chore" | "routine" | "child" | "edit-child" | "child-login" | "theme" | "parent-invite" | "join-family" | null;
 type ChoreForm = Omit<Chore, "id">;
 
 function emptyChoreForm(): ChoreForm {
@@ -155,7 +157,7 @@ async function resizeImage(file: File, maxSize = 1280): Promise<string> {
 
 function App() {
   const [family, setFamily] = useState<FamilyState>(emptyFamily);
-  const [role, setRole] = useState<Role>("parent");
+  const [view, setView] = useState<View>("parent");
   const [childId, setChildId] = useState(family.children[0]?.id ?? "");
   const [dialog, setDialog] = useState<Dialog>(null);
   const [user, setUser] = useState<User | null>(null);
@@ -175,6 +177,9 @@ function App() {
   const [childEmail, setChildEmail] = useState("");
   const [childPassword, setChildPassword] = useState("");
   const [accountChildId, setAccountChildId] = useState<string | undefined>();
+  const [editingChildId, setEditingChildId] = useState<string | null>(null);
+  const [childEmoji, setChildEmoji] = useState("");
+  const [childColor, setChildColor] = useState("#e8a180");
   const [loginEmail, setLoginEmail] = useState("");
   const [loginPassword, setLoginPassword] = useState("");
   const [accountActionPending, setAccountActionPending] = useState(false);
@@ -257,7 +262,7 @@ function App() {
           const nextAccount = await getAccountInfo(nextUser);
           if (!active || currentGeneration !== generation) return;
           setAccount(nextAccount);
-          setRole(nextAccount.role);
+          setView(nextAccount.role);
           setAuthChecked(true);
           const saved = await loadFamily();
           if (!active || currentGeneration !== generation) return;
@@ -473,6 +478,34 @@ function App() {
     }
   }
 
+  function openEditChild(child: FamilyState["children"][number]) {
+    setEditingChildId(child.id);
+    setChildName(child.name);
+    setChildEmoji(child.emoji);
+    setChildColor(child.color);
+    setDialog("edit-child");
+  }
+
+  function saveChild(event: React.FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    const name = childName.trim();
+    const emoji = childEmoji.trim();
+    if (!editingChildId) return;
+    if (!name || !emoji) {
+      notify("Fyll inn barnets navn og profilfigur.");
+      return;
+    }
+    updateFamily((current) => ({
+      ...current,
+      children: current.children.map((child) => child.id === editingChildId
+        ? { ...child, name, emoji, color: childColor }
+        : child),
+    }));
+    setEditingChildId(null);
+    setDialog(null);
+    notify("Barneprofilen er oppdatert.");
+  }
+
   async function logoutChild(child: FamilyState["children"][number]) {
     if (!child.authUid) return;
     setAccountActionPending(true);
@@ -571,6 +604,14 @@ function App() {
     notify(day === "all" ? "Basisoppgaven er fjernet." : "Basisoppgaven er fjernet for denne dagen.");
   }
 
+  function deleteChore(choreId: string) {
+    updateFamily((current) => ({
+      ...current,
+      chores: current.chores.map((chore) => chore.id === choreId ? { ...chore, archived: true } : chore),
+    }));
+    notify("Oppgaven er fjernet. Tidligere utføringer og utbetalingshistorikk er bevart.");
+  }
+
   function markPaid(child: FamilyState["children"][number] | undefined) {
     if (!child) return;
     updateFamily((current) => ({
@@ -601,13 +642,12 @@ function App() {
   }
 
   function switchRole(nextRole: Role) {
-    setRole(nextRole);
+    setView(nextRole);
   }
 
-  const activeRole = account?.role === "child" ? "child" : role;
-  const activeTab = activeRole;
-  const onNav = (nextRole: Role) => {
-    if (account?.role !== "child") setRole(nextRole);
+  const activeTab: View = account?.role === "child" ? "child" : view;
+  const onNav = (nextView: View) => {
+    if (account?.role !== "child") setView(nextView);
   };
 
   if (!cloudEnabled || !authChecked || !user || !cloudReady) {
@@ -667,19 +707,19 @@ function App() {
             <Bell size={15} /><span>Varsler</span>
           </button>
           <button className="sync-chip" onClick={() => void signOutParent().catch((error: unknown) => notify(error instanceof Error ? error.message : "Kunne ikke logge ut."))} title="Logg ut">
-            <Cloud size={15} /> <span>{user.displayName?.split(" ")[0] ?? "Innlogget"}</span><LogOut size={14} />
+            <Cloud size={15} /> <span>{account?.role === "child" ? selectedChild?.name ?? "Innlogget" : user.displayName?.split(" ")[0] ?? "Innlogget"}</span><LogOut size={14} />
           </button>
           {account?.role !== "child" && (
             <div className="role-switch" aria-label="Velg visning">
-              <button className={activeRole === "child" ? "selected" : ""} onClick={() => switchRole("child")}>Barn</button>
-              <button className={activeRole === "parent" ? "selected" : ""} onClick={() => switchRole("parent")}>Forelder</button>
+              <button className={activeTab === "child" ? "selected" : ""} onClick={() => switchRole("child")}>Barn</button>
+              <button className={activeTab !== "child" ? "selected" : ""} onClick={() => switchRole("parent")}>Forelder</button>
             </div>
           )}
         </div>
       </header>
 
       <main className="main-content">
-        {activeRole === "child" ? (
+        {activeTab === "child" ? (
           <ChildView
             family={family}
             child={selectedChild}
@@ -696,7 +736,7 @@ function App() {
             onToggleRoutine={toggleRoutine}
             onError={notify}
           />
-        ) : (
+        ) : activeTab === "parent" ? (
           <ParentView
             family={family}
             selectedChild={selectedChild}
@@ -705,8 +745,19 @@ function App() {
             onSelectChild={setChildId}
             onAddChore={openNewChore}
             onEditChore={openEditChore}
+            onDeleteChore={deleteChore}
             onAddRoutine={openNewRoutine}
             onEditRoutine={openEditRoutine}
+            onOpenAdmin={() => onNav("admin")}
+            onRemoveRoutine={removeRoutine}
+            onMarkPaid={markPaid}
+            onRestartPeriod={restartPeriod}
+            onChangeTheme={() => setDialog("theme")}
+            onSetCompletionStatus={setCompletionStatus}
+          />
+        ) : (
+          <UserAdminView
+            family={family}
             onAddChild={() => {
               setAccountChildId(undefined);
               setChildName("");
@@ -714,11 +765,7 @@ function App() {
               setChildPassword("");
               setDialog("child");
             }}
-            onRemoveRoutine={removeRoutine}
-            onMarkPaid={markPaid}
-            onRestartPeriod={restartPeriod}
-            onChangeTheme={() => setDialog("theme")}
-            onSetCompletionStatus={setCompletionStatus}
+            onEditChild={openEditChild}
             onLogoutChild={(child) => void logoutChild(child)}
             onGenerateChildLogin={(child) => void openChildLogin(child)}
             onInviteParent={() => {
@@ -742,11 +789,14 @@ function App() {
       </main>
 
       {account?.role !== "child" && <nav className="bottom-nav" aria-label="Hovedmeny">
-        <button className={activeTab === "child" ? "active" : ""} onClick={() => onNav("child")}>
+        <button className={activeTab === "child" ? "active" : ""} aria-current={activeTab === "child" ? "page" : undefined} onClick={() => onNav("child")}>
           <ClipboardList size={20} /><span>Oppgaver</span>
         </button>
-        <button className={activeTab === "parent" ? "active" : ""} onClick={() => onNav("parent")}>
+        <button className={activeTab === "parent" ? "active" : ""} aria-current={activeTab === "parent" ? "page" : undefined} onClick={() => onNav("parent")}>
           <Settings2 size={20} /><span>Foreldre</span>
+        </button>
+        <button className={activeTab === "admin" ? "active" : ""} aria-current={activeTab === "admin" ? "page" : undefined} onClick={() => onNav("admin")}>
+          <Users size={20} /><span>Brukere</span>
         </button>
       </nav>}
 
@@ -837,6 +887,20 @@ function App() {
           </form>
         </Modal>
       )}
+      {dialog === "edit-child" && (
+        <Modal title="Rediger barneprofil" onClose={() => {
+          setDialog(null);
+          setEditingChildId(null);
+        }}>
+          <form className="form-stack" onSubmit={saveChild}>
+            <label>Barnets navn<input required autoFocus maxLength={80} value={childName} onChange={(event) => setChildName(event.target.value)} /></label>
+            <label>Profilfigur<input required value={childEmoji} onChange={(event) => setChildEmoji(event.target.value)} /></label>
+            <label>Profilfarge<input type="color" value={childColor} onChange={(event) => setChildColor(event.target.value)} /></label>
+            <small>Innloggingens e-postadresse og passord endres ikke her.</small>
+            <Button type="submit" className="full-button"><Pencil size={17} /> Lagre endringer</Button>
+          </form>
+        </Modal>
+      )}
       {dialog === "child-login" && childLoginUrl && (
         <Modal title={`Logg inn for ${childLoginName}`} onClose={() => {
           setDialog(null);
@@ -890,7 +954,6 @@ function App() {
       )}
 
       {notice && <div className="toast" role="status">{notice}<button onClick={() => setNotice("")} aria-label="Lukk melding"><X size={15} /></button></div>}
-      <div className="cloud-note cloud-live"><Cloud size={15} /> Tilkoblet familien din</div>
     </div>
   );
 }
@@ -936,7 +999,8 @@ function ChildView({
   const isFutureDate = selectedDate > dateKey();
   const sectionTitle = isToday ? "Dagens oppgaver" : `Oppgaver for ${weekdayName.toLowerCase()}`;
   const availableChores = family.chores.filter((chore) =>
-    isChoreAvailable(chore, child?.id, family.completions, selectedDate, family.periodStartedAt),
+    !chore.archived
+    && isChoreAvailable(chore, child?.id, family.completions, selectedDate, family.periodStartedAt),
   );
 
   if (!child) return <div className="empty-page"><EmptyState icon="👋" title="Velkommen til Husvenn!" detail="En forelder kan legge til barna i Foreldre-fanen." /></div>;
@@ -1128,22 +1192,10 @@ function ChoreCard({
   );
 }
 
-function ParentView({
+function UserAdminView({
   family,
-  selectedChild,
-  todayRoutines,
-  periodCompletions,
-  onSelectChild,
-  onAddChore,
-  onEditChore,
-  onAddRoutine,
-  onEditRoutine,
   onAddChild,
-  onRemoveRoutine,
-  onMarkPaid,
-  onRestartPeriod,
-  onChangeTheme,
-  onSetCompletionStatus,
+  onEditChild,
   onLogoutChild,
   onGenerateChildLogin,
   onInviteParent,
@@ -1152,20 +1204,8 @@ function ParentView({
   accountActionPending,
 }: {
   family: FamilyState;
-  selectedChild: FamilyState["children"][number] | undefined;
-  todayRoutines: Routine[];
-  periodCompletions: FamilyState["completions"];
-  onSelectChild: (id: string) => void;
-  onAddChore: () => void;
-  onEditChore: (chore: Chore) => void;
-  onAddRoutine: () => void;
-  onEditRoutine: (routine: Routine) => void;
   onAddChild: () => void;
-  onRemoveRoutine: (id: string, day: number | "all") => void;
-  onMarkPaid: (child: FamilyState["children"][number] | undefined) => void;
-  onRestartPeriod: () => void;
-  onChangeTheme: () => void;
-  onSetCompletionStatus: (id: string, status: "approved" | "rejected") => void;
+  onEditChild: (child: FamilyState["children"][number]) => void;
   onLogoutChild: (child: FamilyState["children"][number]) => void;
   onGenerateChildLogin: (child: FamilyState["children"][number]) => void;
   onInviteParent: () => void;
@@ -1173,6 +1213,91 @@ function ParentView({
   onCreateChildAccount: (child: FamilyState["children"][number]) => void;
   accountActionPending: boolean;
 }) {
+  return (
+    <>
+      <div className="parent-heading"><div><h1>Brukere</h1><p>Administrer barnekontoer og del familien med en annen forelder.</p></div></div>
+
+      <section className="section-block parent-section">
+        <div className="section-heading"><h2>Barnekontoer</h2><Button onClick={onAddChild}><Plus size={16} /> Legg til barn</Button></div>
+        {family.children.length ? (
+          <Card className="child-account-list">
+            {family.children.map((child) => (
+              <div className="child-account-row" key={child.id}>
+                <Avatar emoji={child.emoji} color={child.color} small />
+                <div className="child-account-copy">
+                  <strong>{child.name}</strong>
+                  <small>{child.email ?? "Ingen e-postkonto tilknyttet"}</small>
+                </div>
+                <Button variant="soft" onClick={() => onEditChild(child)}><Pencil size={15} /> Rediger</Button>
+                {child.authUid ? (
+                  <>
+                    <Button variant="soft" disabled={accountActionPending} onClick={() => onGenerateChildLogin(child)}><QrCode size={15} /> Vis QR-kode</Button>
+                    <Button variant="soft" disabled={accountActionPending} onClick={() => onLogoutChild(child)}><LogOut size={15} /> Logg ut</Button>
+                  </>
+                ) : (
+                  <Button variant="soft" disabled={accountActionPending} onClick={() => onCreateChildAccount(child)}><Plus size={15} /> Opprett konto</Button>
+                )}
+              </div>
+            ))}
+          </Card>
+        ) : <Card><EmptyState icon="👨‍👩‍👧‍👦" title="Ingen barn lagt til" detail="Legg til et barn for å komme i gang." /></Card>}
+      </section>
+
+      <section className="section-block parent-section">
+        <div className="section-heading"><h2>Foreldre</h2></div>
+        <div className="family-sharing-grid">
+          <Card className="family-sharing-card">
+            <h3>Inviter forelder</h3>
+            <p>Lag en kode som en annen forelder kan bruke for å få tilgang til familien.</p>
+            <Button onClick={onInviteParent}><UserPlus size={16} /> Inviter forelder</Button>
+          </Card>
+          <Card className="family-sharing-card">
+            <h3>Bli med i en familie</h3>
+            <p>Har du fått en invitasjonskode? Bruk den for å bli med i familien.</p>
+            <Button variant="soft" onClick={onJoinFamily}>Jeg har en kode</Button>
+          </Card>
+        </div>
+      </section>
+    </>
+  );
+}
+
+function ParentView({
+  family,
+  selectedChild,
+  todayRoutines,
+  periodCompletions,
+  onSelectChild,
+  onAddChore,
+  onEditChore,
+  onDeleteChore,
+  onAddRoutine,
+  onEditRoutine,
+  onOpenAdmin,
+  onRemoveRoutine,
+  onMarkPaid,
+  onRestartPeriod,
+  onChangeTheme,
+  onSetCompletionStatus,
+}: {
+  family: FamilyState;
+  selectedChild: FamilyState["children"][number] | undefined;
+  todayRoutines: Routine[];
+  periodCompletions: FamilyState["completions"];
+  onSelectChild: (id: string) => void;
+  onAddChore: () => void;
+  onEditChore: (chore: Chore) => void;
+  onDeleteChore: (id: string) => void;
+  onAddRoutine: () => void;
+  onEditRoutine: (routine: Routine) => void;
+  onOpenAdmin: () => void;
+  onRemoveRoutine: (id: string, day: number | "all") => void;
+  onMarkPaid: (child: FamilyState["children"][number] | undefined) => void;
+  onRestartPeriod: () => void;
+  onChangeTheme: () => void;
+  onSetCompletionStatus: (id: string, status: "approved" | "rejected") => void;
+}) {
+  const activeChores = family.chores.filter((chore) => !chore.archived);
   const childItems = family.children.map((child) => {
     const todayRoutinesForChild = family.routineChecks.filter(
       (check) => check.childId === child.id && check.date === dateKey() && check.done,
@@ -1191,32 +1316,15 @@ function ParentView({
   return (
     <>
       <div className="parent-heading">
-        <div><span className="eyebrow">FAMILIEOVERSIKT</span><h1>Hei, forelder <span>👋</span></h1><p>Små oppgaver, store mestringsøyeblikk.</p></div>
-        <button className="theme-button" onClick={onChangeTheme}><Palette size={17} /><span>Tema</span></button>
+        <div><h1>Hei, forelder <span>👋</span></h1><p>Små oppgaver, store mestringsøyeblikk.</p></div>
       </div>
-
-      <div className="parent-action-row">
-        <Button variant="soft" onClick={onAddChild}><Plus size={17} /> Legg til barn</Button>
-        <Button onClick={onAddChore}><Plus size={17} /> Ny oppgave</Button>
-      </div>
-
-      <Card className="family-sharing-card">
-        <div>
-          <strong>Del familien med en annen forelder</strong>
-          <p>Begge foreldrene får tilgang til de samme barna og oppgavene.</p>
-        </div>
-        <div className="family-sharing-actions">
-          <Button variant="soft" onClick={onInviteParent}><UserPlus size={16} /> Inviter forelder</Button>
-          <Button variant="soft" onClick={onJoinFamily}>Jeg har en kode</Button>
-        </div>
-      </Card>
 
       {!family.children.length ? (
-        <Card><EmptyState icon="👨‍👩‍👧‍👦" title="Start med å legge til barna" detail="Deretter kan du lage oppgaver og følge med på dagens rutiner." /></Card>
+        <Card className="parent-empty"><EmptyState icon="👨‍👩‍👧‍👦" title="Start med å legge til barna" detail="Deretter kan du lage oppgaver og følge med på dagens rutiner." /><Button variant="soft" onClick={onOpenAdmin}><Users size={16} /> Gå til brukere</Button></Card>
       ) : (
         <>
           <section className="section-block parent-section">
-            <div className="section-heading"><div><span className="eyebrow">VENTER PÅ DEG</span><h2>Godkjenning</h2></div><span className="count-badge">{periodCompletions.length ? family.completions.filter((item) => item.status === "pending").length : 0}</span></div>
+            <div className="section-heading"><h2>Til godkjenning</h2><span className="count-badge">{periodCompletions.length ? family.completions.filter((item) => item.status === "pending").length : 0}</span></div>
             <div className="approval-list">
               {family.completions.filter((item) => item.status === "pending").map((item) => {
                 const child = family.children.find((entry) => entry.id === item.childId);
@@ -1237,7 +1345,7 @@ function ParentView({
           </section>
           {family.completions.some((item) => item.status === "rejected") && (
             <section className="section-block parent-section">
-              <div className="section-heading"><div><span className="eyebrow">IKKE TELLT MED</span><h2>Avviste oppgaver</h2></div></div>
+              <div className="section-heading"><h2>Avviste oppgaver</h2></div>
               <div className="rejected-list">
                 {family.completions.filter((item) => item.status === "rejected").map((item) => {
                   const chore = family.chores.find((entry) => entry.id === item.choreId);
@@ -1247,7 +1355,7 @@ function ParentView({
             </section>
           )}
           <section className="section-block parent-section">
-            <div className="section-heading"><div><span className="eyebrow">DAGENS STATUS</span><h2>Barna dine</h2></div><span className="section-caption"><span className="green-dot" /> Alle oppgaver gjort = grønt</span></div>
+            <div className="section-heading"><h2>Barna dine</h2><span className="section-caption"><span className="green-dot" /> Alle oppgaver gjort = grønt</span></div>
             <div className="children-grid">
               {childItems.map(({ child, done, routinesCount, pending }) => {
                 const allDone = routinesCount > 0 && done === routinesCount;
@@ -1263,49 +1371,9 @@ function ParentView({
             </div>
           </section>
 
-          <section className="section-block parent-section">
-            <div className="section-heading"><div><span className="eyebrow">INNLOGGING</span><h2>Barnekontoer</h2></div></div>
-            <Card className="child-account-list">
-              {family.children.map((child) => (
-                <div className="child-account-row" key={child.id}>
-                  <Avatar emoji={child.emoji} color={child.color} small />
-                  <div className="child-account-copy">
-                    <strong>{child.name}</strong>
-                    <small>{child.email ?? "Ingen e-postkonto tilknyttet"}</small>
-                  </div>
-                  {child.authUid ? (
-                    <>
-                      <Button
-                        variant="soft"
-                        disabled={accountActionPending}
-                        onClick={() => onGenerateChildLogin(child)}
-                      >
-                        <QrCode size={15} /> Vis QR-kode
-                      </Button>
-                      <Button
-                        variant="soft"
-                        disabled={accountActionPending}
-                        onClick={() => onLogoutChild(child)}
-                      >
-                        <LogOut size={15} /> Logg ut
-                      </Button>
-                    </>
-                  ) : (
-                    <Button
-                      variant="soft"
-                      onClick={() => onCreateChildAccount(child)}
-                    >
-                      <Plus size={15} /> Opprett konto
-                    </Button>
-                  )}
-                </div>
-              ))}
-            </Card>
-          </section>
-
           <div className="parent-columns">
             <Card className="parent-panel">
-              <div className="panel-heading"><div><span className="eyebrow">OPPTJENING</span><h2>Utbetaling</h2></div><CircleDollarSign size={20} /></div>
+              <div className="panel-heading"><h2>Til utbetaling</h2><CircleDollarSign size={20} /></div>
               <label className="select-label">Velg barn<select value={selectedChild?.id ?? ""} onChange={(event) => onSelectChild(event.target.value)}>{family.children.map((child) => <option key={child.id} value={child.id}>{child.name}</option>)}</select></label>
               <div className="payout-amount"><span>{selectedChild?.name ?? "Barnet"} har til gode</span><strong>{formatMoney(childItems.find((item) => item.child.id === selectedChild?.id)?.pending ?? 0)}</strong></div>
               <Button variant="soft" className="full-button" onClick={() => onMarkPaid(selectedChild)} disabled={!childItems.some((item) => item.child.id === selectedChild?.id && item.pending > 0)}><BadgeCheck size={17} /> Marker som utbetalt</Button>
@@ -1313,7 +1381,7 @@ function ParentView({
             </Card>
 
             <Card className="parent-panel">
-              <div className="panel-heading"><div><span className="eyebrow">DET SOM HAR SKJEDD</span><h2>Siste oppgaver</h2></div><Sparkles size={20} /></div>
+              <div className="panel-heading"><h2>Sist utførte oppgaver</h2><Sparkles size={20} /></div>
               {recent.length ? (
                 <div className="activity-list">
                   {recent.map((item) => {
@@ -1331,7 +1399,7 @@ function ParentView({
           </div>
 
           <section className="section-block parent-section">
-            <div className="section-heading"><div><span className="eyebrow">GJØR HVER DAG LITT ENKLERE</span><h2>Basisoppgaver</h2></div><Button variant="soft" onClick={onAddRoutine}><Plus size={16} /> Ny basisoppgave</Button></div>
+            <div className="section-heading"><h2>Basisoppgaver</h2><Button variant="soft" onClick={onAddRoutine}><Plus size={16} /> Ny basisoppgave</Button></div>
             {family.routines.length ? (
               <Card className="basis-manage">
                 {family.routines.map((routine) => (
@@ -1340,10 +1408,6 @@ function ParentView({
                     <span className="basis-days">{routine.weekdays.map((day) => weekdays.find((item) => item.id === day)?.short).join(" · ")}</span>
                     <div className="basis-controls">
                       <button className="icon-button" aria-label={`Rediger ${routine.title}`} onClick={() => onEditRoutine(routine)}><Pencil size={16} /></button>
-                      <select aria-label={`Fjern ${routine.title} fra en dag`} defaultValue="" onChange={(event) => {
-                        if (event.target.value) onRemoveRoutine(routine.id, Number(event.target.value));
-                        event.target.value = "";
-                      }}><option value="">Fjern dag…</option>{routine.weekdays.map((day) => <option key={day} value={day}>{weekdays.find((item) => item.id === day)?.name}</option>)}</select>
                       <button className="icon-button danger-icon" aria-label={`Fjern ${routine.title} helt`} onClick={() => onRemoveRoutine(routine.id, "all")}><Trash2 size={17} /></button>
                     </div>
                   </div>
@@ -1353,17 +1417,18 @@ function ParentView({
           </section>
 
           <section className="section-block parent-section">
-            <div className="section-heading"><div><span className="eyebrow">FAMILIENS OPPGAVER</span><h2>Oppgaveliste</h2></div><span className="count-badge">{family.chores.length}</span></div>
+            <div className="section-heading"><h2>Oppgaveliste</h2><span className="count-badge">{activeChores.length}</span><Button variant="soft" onClick={onAddChore}><Plus size={16} /> Ny oppgave</Button></div>
             <div className="manage-chore-list">
-              {family.chores.map((chore) => (
+              {activeChores.map((chore) => (
                 <Card className="manage-chore" key={chore.id}>
                   <span className="manage-chore-icon">{chore.icon}</span>
                   <div><strong>{chore.title}</strong><small>{recurrenceLabel(chore) ?? (chore.repeatable ? "Kan gjentas" : "Én gang per periode")}{chore.repeatEveryWeeks && chore.dueWeekday ? ` · Frist ${weekdays.find((day) => day.id === chore.dueWeekday)?.name.toLowerCase()}` : chore.dueDate ? ` · Frist ${chore.dueDate}` : ""}{chore.onlyOnDueDay ? " · Kun fristdagen" : ""}</small></div>
                   <span className="price-tag">{formatMoney(chore.price)}</span>
                   <button className="icon-button" aria-label={`Rediger ${chore.title}`} onClick={() => onEditChore(chore)}><Pencil size={16} /></button>
+                  <button className="icon-button danger-icon" aria-label={`Slett ${chore.title}`} onClick={() => onDeleteChore(chore.id)}><Trash2 size={17} /></button>
                 </Card>
               ))}
-              {!family.chores.length && <Card><EmptyState icon="✨" title="Ingen oppgaver ennå" detail="Legg til den første oppgaven for familien." /></Card>}
+              {!activeChores.length && <Card><EmptyState icon="✨" title="Ingen oppgaver ennå" detail="Legg til den første oppgaven for familien." /></Card>}
             </div>
           </section>
         </>
