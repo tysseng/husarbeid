@@ -8,6 +8,7 @@
   },
   "scripts": {
     "build": "tsc",
+    "test": "npm run build && node --test test/*.test.mjs",
     "serve": "npm run build && firebase emulators:start --only functions,firestore --config ../firebase.json",
     "deploy": "npm run build && firebase deploy --only functions,firestore:rules,storage --config ../firebase.json"
   },

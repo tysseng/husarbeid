@@ -4,10 +4,12 @@ import express, { type NextFunction, type Request, type Response } from "express
 import { getApps, initializeApp } from "firebase-admin/app";
 import { getAuth } from "firebase-admin/auth";
 import { getFirestore } from "firebase-admin/firestore";
+import { getMessaging } from "firebase-admin/messaging";
 import { getStorage } from "firebase-admin/storage";
 import { onRequest } from "firebase-functions/v2/https";
 import { defineString } from "firebase-functions/params";
 import { GoogleAuth } from "google-auth-library";
+import { newPayouts } from "./payouts";
 
 const runtimeServiceAccount = defineString("FUNCTIONS_SERVICE_ACCOUNT");
 const storageBucketName = defineString("HUSVENN_STORAGE_BUCKET");
@@ -122,6 +124,11 @@ function getFamilyUid(req: Request, res: Response): string | undefined {
 function getChildLoginLinkRef(familyUid: string, childId: string) {
   const id = createHash("sha256").update(`${familyUid}:${childId}`).digest("hex");
   return getFirestore().collection("childLoginLinks").doc(id);
+}
+
+function payoutNotifications(familyUid: string, childId: string) {
+  const id = createHash("sha256").update(JSON.stringify([familyUid, childId])).digest("hex");
+  return getFirestore().collection("payoutNotifications").doc(id).collection("items");
 }
 
 function isFamilyState(value: unknown): value is Record<string, unknown> {
@@ -345,6 +352,86 @@ app.get("/api/state", requireFamilyAccess, async (req, res, next) => {
   }
 });
 
+app.get("/api/payout-notifications", requireFamilyAccess, async (req, res, next) => {
+  if (req.accountRole !== "child" || !req.familyUid || !req.childId) {
+    res.status(403).json({ error: "Child access is required." });
+    return;
+  }
+  try {
+    const snapshot = await payoutNotifications(req.familyUid, req.childId).where("read", "==", false).get();
+    res.json({ notifications: snapshot.docs.map((doc) => ({ id: doc.id, ...doc.data() })) });
+  } catch (error) {
+    next(error);
+  }
+});
+
+app.post("/api/payout-notifications/:id/read", requireFamilyAccess, async (req, res, next) => {
+  if (req.accountRole !== "child" || !req.familyUid || !req.childId) {
+    res.status(403).json({ error: "Child access is required." });
+    return;
+  }
+  if (!/^[a-f0-9]{64}$/.test(req.params.id)) {
+    res.status(400).json({ error: "Invalid notification." });
+    return;
+  }
+  try {
+    const ref = payoutNotifications(req.familyUid, req.childId).doc(req.params.id);
+    await ref.update({ read: true });
+    res.status(204).end();
+  } catch (error) {
+    next(error);
+  }
+});
+
+app.put("/api/push-token", requireFamilyAccess, async (req, res, next) => {
+  if (req.accountRole !== "child" || !req.uid || !req.familyUid || !req.childId) {
+    res.status(403).json({ error: "Child access is required." });
+    return;
+  }
+  const token = req.body?.token;
+  if (typeof token !== "string" || token.length < 20 || token.length > 4096) {
+    res.status(400).json({ error: "Invalid push token." });
+    return;
+  }
+  try {
+    const id = createHash("sha256").update(token).digest("hex");
+    await getFirestore().collection("pushTokens").doc(id).set({
+      token, childUid: req.uid, familyUid: req.familyUid, childId: req.childId,
+    });
+    res.status(204).end();
+  } catch (error) {
+    next(error);
+  }
+});
+
+async function sendPayoutPush(childUid: string, familyUid: string, childId: string) {
+  const tokens = await getFirestore().collection("pushTokens").where("childUid", "==", childUid).get();
+  for (const doc of tokens.docs) {
+    const data = doc.data();
+    if (data.familyUid !== familyUid || data.childId !== childId || typeof data.token !== "string") continue;
+    try {
+      await getMessaging().send({
+        token: data.token,
+        data: { title: "Husvenn", body: "Oppgavene dine er markert som utbetalt!" },
+        webpush: { headers: { TTL: "86400" } },
+      });
+    } catch (error) {
+      const code = (error as { code?: string }).code;
+      if (code === "messaging/registration-token-not-registered" || code === "messaging/invalid-registration-token") {
+        await getFirestore().runTransaction(async (transaction) => {
+          const current = await transaction.get(doc.ref);
+          if (current.get("childUid") === childUid && current.get("familyUid") === familyUid
+            && current.get("childId") === childId && current.get("token") === data.token) {
+            transaction.delete(doc.ref);
+          }
+        });
+      } else {
+        console.error("Could not send payout push notification.", error);
+      }
+    }
+  }
+}
+
 app.put("/api/state", requireFamilyAccess, async (req, res, next) => {
   const uid = getFamilyUid(req, res);
   if (!uid) return;
@@ -379,10 +466,31 @@ app.put("/api/state", requireFamilyAccess, async (req, res, next) => {
       res.status(204).end();
       return;
     }
-    await getFirestore().collection("families").doc(uid).set({
-      state: req.body,
-      updatedAt: new Date().toISOString(),
+    const db = getFirestore();
+    const familyRef = db.collection("families").doc(uid);
+    const payouts = await db.runTransaction(async (transaction) => {
+      const snapshot = await transaction.get(familyRef);
+      const current = snapshot.get("state");
+      const candidates = isFamilyState(current) ? newPayouts(current, req.body) : [];
+      const refs = candidates.map((payout) => payoutNotifications(uid, payout.childId).doc(payout.id));
+      const existing = await Promise.all(refs.map((ref) => transaction.get(ref)));
+      const created = candidates.filter((_payout, index) => !existing[index].exists);
+      candidates.forEach((payout, index) => {
+        if (!existing[index].exists) {
+          transaction.create(refs[index], { paidAt: payout.paidAt, count: payout.count, read: false });
+        }
+      });
+      transaction.set(familyRef, { state: req.body, updatedAt: new Date().toISOString() });
+      return created;
     });
+    for (const payout of payouts) {
+      if (!payout.childUid) continue;
+      try {
+        await sendPayoutPush(payout.childUid, uid, payout.childId);
+      } catch (error) {
+        console.error("Could not process payout push notification.", error);
+      }
+    }
     res.status(204).end();
   } catch (error) {
     next(error);
@@ -489,6 +597,8 @@ app.post("/api/children/:childId/logout", requireParent, async (req, res, next) 
     }
     await getAuth().revokeRefreshTokens(child.authUid);
     await getChildLoginLinkRef(uid, req.params.childId).delete();
+    const tokens = await getFirestore().collection("pushTokens").where("childUid", "==", child.authUid).get();
+    await Promise.all(tokens.docs.map((doc) => doc.ref.delete()));
     res.status(204).end();
   } catch (error) {
     next(error);

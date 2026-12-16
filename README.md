@@ -9,6 +9,7 @@ Appen ligger på [husvenn-d4276.web.app](https://husvenn-d4276.web.app/).
 
 - Barn registrerer oppgaver og ser opptjening for gjeldende periode.
 - Foreldre legger til barn og oppgaver, velger frist, belønning og gjentakelse (daglig, ukentlig, annenhver uke eller hver fjerde uke), ser aktivitet, markerer utbetaling og starter ny periode.
+- Når oppgaver markeres som utbetalt, får barnet en melding i appen som blir stående til den lukkes. Barnet kan også slå på pushvarsler på hver enhet med **Varsler**. Push krever støtte i nettleseren, tillatelse og Firebase-oppsettet nedenfor; meldingen i appen fungerer uavhengig av push.
 - Oppgaver kan begrenses til bestemte ukedager. Ukentlig repeterende oppgaver får også en fristdag; foreldrene kan velge om barnet bare kan registrere oppgaven på selve fristdagen. Daglige oppgaver har en ny periode hver kalenderdag, også når de bare er tilgjengelige enkelte ukedager.
 - Basisoppgaver kan sjekkes av daglig. Foreldre ser grønn status når alle dagens basisoppgaver er fullført, og kan fjerne en oppgave for én dag eller alle dager.
 - Tre fargetemaer, store berøringsmål og responsivt grensesnitt.
@@ -27,7 +28,7 @@ npm run dev --workspace frontend
 ```
 
 Konfigurer Firebase-variablene i `frontend/.env.local` før du åpner adressen Vite viser, vanligvis `http://localhost:5173`. Lokalt domene må være tillatt i Firebase Authentication og backendens `ALLOWED_ORIGINS`. Appen har ingen demomodus. Bygg begge deler med `npm run build`.
-Test oppgaveplanleggingen med `npm test --workspace frontend`.
+Test frontend med `npm test --workspace frontend` og backend med `npm test --workspace backend/functions`.
 
 ## Kom i gang med familien
 
@@ -59,10 +60,11 @@ og Firestore-/Storage-reglene automatisk.
 
 Backend-API-et verifiserer Firebase ID-token og tokenets tilbakekallingsstatus på state- og bildekall. Barnekontoer får serverstyrte `role`, `familyUid` og `childId`-claims; de kan bare lese sitt eget barns data og registrere egne oppgaver. Familie-state lagres i `families/{firebaseUid}`. Foreldre kan opprette barnekontoer og tilbakekalle barnets refresh tokens. Runtime-servicekontoen trenger Firebase Authentication Admin-tilgang for disse handlingene. Fullføringsbilder lagres privat og leveres bare via autentisert API. `/api/health` er en enkel helsesjekk. Emulatorer kan startes fra backend-katalogen med `npm run serve --workspace backend/functions` etter lokal Firebase-konfigurasjon.
 
+For push: Aktiver Firebase Cloud Messaging API, opprett eller hent web push-nøkkelparet under Firebase Console → **Project settings → Cloud Messaging**, og sett den offentlige nøkkelen som `VITE_FIREBASE_VAPID_KEY` samt prosjektets sender-ID som `VITE_FIREBASE_MESSAGING_SENDER_ID` ved bygging. Gi funksjonens runtime-konto `roles/firebasecloudmessaging.admin`. GitHub Actions bruker repository-variabelen `VITE_FIREBASE_VAPID_KEY`. Se [oppsettguiden](gcp-and-firebase.md) for detaljer. Push er best effort; uåpnede utbetalingsmeldinger lagres i Firestore og vises neste gang barnet åpner appen, også uten push-tillatelse. Utbetalinger fra før denne funksjonen ble tatt i bruk oppretter ikke meldinger.
 
 ## Installer på iPhone eller iPad
 
-Åpne den deployede HTTPS-adressen i Safari, trykk **Del → Legg til på Hjem-skjerm**. PWA-manifestet åpner Husvenn i app-lignende visning. AI-bilder og skylagring krever nettforbindelse.
+Åpne den deployede HTTPS-adressen i Safari, trykk **Del → Legg til på Hjem-skjerm**. PWA-manifestet åpner Husvenn i app-lignende visning. For push på iPhone/iPad kreves iOS/iPadOS 16.4 eller nyere; åpne appen fra Hjem-skjermen, logg inn som barnet og velg **Varsler**. AI-bilder og skylagring krever nettforbindelse.
 
 ## AI-bilder
 

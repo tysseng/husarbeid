@@ -13,6 +13,7 @@ import {
   type IdTokenResult,
   type User,
 } from "firebase/auth";
+import { getMessaging, getToken, isSupported } from "firebase/messaging";
 import type { FamilyState } from "./types";
 
 const apiUrl = import.meta.env.VITE_API_URL?.replace(/\/$/, "");
@@ -21,10 +22,11 @@ const firebaseConfig = {
   authDomain: import.meta.env.VITE_FIREBASE_AUTH_DOMAIN,
   projectId: import.meta.env.VITE_FIREBASE_PROJECT_ID,
   appId: import.meta.env.VITE_FIREBASE_APP_ID,
+  messagingSenderId: import.meta.env.VITE_FIREBASE_MESSAGING_SENDER_ID,
 };
 
 export const cloudEnabled = Boolean(
-  apiUrl && Object.values(firebaseConfig).every(Boolean),
+  apiUrl && firebaseConfig.apiKey && firebaseConfig.authDomain && firebaseConfig.projectId && firebaseConfig.appId,
 );
 
 const auth = cloudEnabled
@@ -124,6 +126,46 @@ export async function loadFamily(signal?: AbortSignal): Promise<FamilyState | nu
 
 export async function saveFamily(state: FamilyState): Promise<void> {
   await request("/api/state", "PUT", state);
+}
+
+export interface PayoutNotification {
+  id: string;
+  paidAt: string;
+  count: number;
+}
+
+export async function loadPayoutNotifications(signal?: AbortSignal): Promise<PayoutNotification[]> {
+  const result = await request("/api/payout-notifications", "GET", undefined, signal) as { notifications: PayoutNotification[] };
+  return result.notifications;
+}
+
+export async function markPayoutNotificationRead(id: string): Promise<void> {
+  await request(`/api/payout-notifications/${encodeURIComponent(id)}/read`, "POST");
+}
+
+export async function registerPayoutPush(requestPermission: boolean): Promise<void> {
+  const user = auth?.currentUser;
+  if (!user) throw new Error("Logg inn for å slå på varsler.");
+  if (!("Notification" in window) || !("serviceWorker" in navigator)) {
+    throw new Error("Pushvarsler støttes ikke i denne nettleseren. På iPhone må appen legges til på Hjem-skjermen.");
+  }
+  const vapidKey = import.meta.env.VITE_FIREBASE_VAPID_KEY;
+  const messagingSenderId = import.meta.env.VITE_FIREBASE_MESSAGING_SENDER_ID;
+  if (!vapidKey || !messagingSenderId) throw new Error("Pushvarsler er ikke konfigurert ennå.");
+  if (requestPermission) {
+    const permission = await Notification.requestPermission();
+    if (permission !== "granted") throw new Error("Varsler ble ikke tillatt.");
+  }
+  if (Notification.permission !== "granted") throw new Error("Varsler ble ikke tillatt.");
+  if (!await isSupported()) throw new Error("Pushvarsler støttes ikke i denne nettleseren.");
+  const app = getApp();
+  if (!app.options.messagingSenderId) throw new Error("Pushvarsler er ikke konfigurert ennå.");
+  const registration = await navigator.serviceWorker.register(`${import.meta.env.BASE_URL}payout-sw.js`);
+  await navigator.serviceWorker.ready;
+  const token = await getToken(getMessaging(app), { vapidKey, serviceWorkerRegistration: registration });
+  if (!token) throw new Error("Kunne ikke registrere denne enheten for pushvarsler.");
+  if (auth?.currentUser !== user) throw new Error("Innloggingen ble endret. Prøv å slå på varsler igjen.");
+  await request("/api/push-token", "PUT", { token });
 }
 
 export async function createChildAccount(name: string, email: string, password: string, childId?: string): Promise<FamilyState> {

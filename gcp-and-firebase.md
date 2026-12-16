@@ -60,6 +60,9 @@ Nødvendige runtime-tilganger (kontroller/oppdater dem i IAM før deploy):
   og `Firebase Authentication Admin` (`roles/firebaseauth.admin`) for
   verifisering, opprettelse av barnekontoer og tilbakekalling av refresh tokens.
   Den tidligere Viewer-tilgangen er ikke nok til å opprette og logge ut barn.
+- For pushvarsler: `Firebase Cloud Messaging API Admin`
+  (`roles/firebasecloudmessaging.admin`) til runtime-kontoen, og aktivert
+  Firebase Cloud Messaging API. Meldinger i appen fungerer også uten denne tilgangen.
 - Kun på Storage-bucketen: `Storage Object Admin`
   (`roles/storage.objectAdmin`) for private fullføringsbilder og illustrasjoner.
 - Deployeren `tysseng@gmail.com` har `Service Account User` på App Engine
@@ -110,11 +113,22 @@ VITE_FIREBASE_API_KEY=<web-appens apiKey>
 VITE_FIREBASE_AUTH_DOMAIN=husvenn-d4276.firebaseapp.com
 VITE_FIREBASE_PROJECT_ID=husvenn-d4276
 VITE_FIREBASE_APP_ID=<web-appens appId>
+VITE_FIREBASE_MESSAGING_SENDER_ID=<web-appens messagingSenderId>
+VITE_FIREBASE_VAPID_KEY=<offentlig web push-nøkkel>
 ```
 
 Firebase Web API-nøkkelen og app-ID-en er klientkonfigurasjon, ikke
 tjenestekontohemmeligheter. Ikke legg private nøkler eller passord i
 `VITE_*`-variabler; de bygges inn i nettleserappen.
+
+For push oppretter eller henter du et web push-sertifikat under **Project
+settings → Cloud Messaging → Web configuration** i Firebase Console. Bruk bare
+den offentlige nøkkelen som `VITE_FIREBASE_VAPID_KEY`, aldri den private. Aktiver
+Firebase Cloud Messaging API og gi runtime-kontoen rollen over. Barnet må deretter
+velge **Varsler** og tillate varsler på hver enhet. På iOS/iPadOS 16.4 eller nyere
+må appen åpnes fra Hjem-skjermen. Varsler utenfor appen leveres etter beste evne;
+utbetalingsmeldingen lagres separat og vises ved neste innlogging til barnet
+lukker den.
 
 Backendens faktiske produksjonsfil `backend/functions/.env` skal inneholde
 produksjonsdomenene og ressursparametrene. Filen er lokal/ignorert av Git;
@@ -291,6 +305,7 @@ I GitHub åpner du repoet `tysseng/husvenn` → **Settings → Secrets and varia
 | Name | Value |
 |---|---|
 | `VITE_FIREBASE_API_KEY` | `apiKey` fra Firebase Console → **Project settings → General → Your apps → web app** |
+| `VITE_FIREBASE_VAPID_KEY` | Offentlig web push-nøkkel fra **Project settings → Cloud Messaging** |
 
 Dette er offentlig web-app-konfigurasjon som bygges inn i nettleseren, ikke en
 hemmelighet. Ikke legg en service-account-nøkkel eller annen privat legitimasjon

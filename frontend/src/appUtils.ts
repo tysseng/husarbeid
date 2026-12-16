@@ -15,6 +15,20 @@ export function formatDateTime(value: string) {
   }).format(new Date(value));
 }
 
+export function formatDateWithoutYear(value: string) {
+  return new Intl.DateTimeFormat("nb-NO", {
+    day: "numeric",
+    month: "long",
+  }).format(new Date(value));
+}
+
+export function formatTime(value: string) {
+  return new Intl.DateTimeFormat("nb-NO", {
+    hour: "2-digit",
+    minute: "2-digit",
+  }).format(new Date(value));
+}
+
 export function getPerfectRoutineDays(routines: Routine[], checks: RoutineCheck[], childId: string) {
   const completedByDate = new Map<string, Set<string>>();
   for (const check of checks) {

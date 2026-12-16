@@ -1,5 +1,5 @@
 import { Check, ChevronDown, History } from "lucide-react";
-import { formatDateTime, formatMoney } from "./appUtils";
+import { formatDateTime, formatDateWithoutYear, formatMoney, formatTime } from "./appUtils";
 import type { Child, Completion, FamilyState } from "./types";
 import { Avatar, Button, Card, EmptyState } from "./ui";
 
@@ -140,8 +140,8 @@ export function HistoryView({ family, onSetCompletionStatus }: HistoryViewProps)
                 <Card className="history-task rejected-history-task" key={item.id}>
                   <Avatar emoji={child?.emoji ?? "🙂"} color={child?.color ?? "#ddd"} small />
                   <div className="history-task-copy">
-                    <strong>{taskName(item)} <span className="rejected-by">· {child?.name ?? "Barn"}</span></strong>
-                    <small>{item.statusChangedAt ? `Avvist ${formatDateTime(item.statusChangedAt)}` : "Avvist · tidspunkt ikke registrert"} · Utført {formatDateTime(item.completedAt)}</small>
+                    <strong>{taskName(item)}</strong>
+                    <small>{child?.name ?? "Barn"} · {formatDateWithoutYear(item.completedAt)} · Utført kl. {formatTime(item.completedAt)}</small>
                   </div>
                   <span className="rejected-task-price">− {formatMoney(chore?.price ?? 0)}</span>
                   <Button variant="soft" onClick={() => onSetCompletionStatus(item.id, "approved")} aria-label={`Godkjenn ${taskName(item)} for ${child?.name ?? "barnet"}`}>

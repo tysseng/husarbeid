@@ -30,6 +30,7 @@ import {
   loadFamily,
   logoutChildSession,
   redeemChildLoginLink,
+  registerPayoutPush,
   saveFamily,
   signInChild,
   signInParent,
@@ -43,6 +44,7 @@ import { emptyChoreForm, emptyFamily, themes, weekdays, type ChoreForm, type Dia
 import { dateFromKey, dateKey, enableNotifications } from "./appUtils";
 import { ParentView } from "./ParentView";
 import { HistoryView } from "./HistoryView";
+import { PayoutNotifications } from "./PayoutNotifications";
 import type { Chore, FamilyState, Routine } from "./types";
 import { UserAdminView } from "./UserAdminView";
 import { useFamilyState } from "./useFamilyState";
@@ -227,6 +229,13 @@ function App() {
     const timer = window.setTimeout(() => setNotice(""), 3800);
     return () => window.clearTimeout(timer);
   }, [notice]);
+
+  useEffect(() => {
+    if (account?.role !== "child" || !user || !("Notification" in window)
+      || Notification.permission !== "granted" || !import.meta.env.VITE_FIREBASE_VAPID_KEY) return;
+    void registerPayoutPush(false).catch((error: unknown) =>
+      notify(error instanceof Error ? `Kunne ikke oppdatere pushvarsler: ${error.message}` : "Kunne ikke oppdatere pushvarsler."));
+  }, [account, user, notify]);
 
   function completeChore(chore: Chore, photoUrl?: string, completionId?: string) {
     if (!selectedChild) return;
@@ -541,9 +550,6 @@ function App() {
       ),
     }));
     notify(`Oppgavene til ${child.name} er markert som utbetalt.`);
-    if ("Notification" in window && Notification.permission === "granted") {
-      new Notification("Husvenn", { body: `Foreldrene har lukket et oppgjør for ${child.name}.` });
-    }
   }
 
   function restartPeriod() {
@@ -671,7 +677,10 @@ function App() {
           <span>husvenn<span className="brand-period">.</span></span>
         </div>
         <div className="topbar-actions">
-          <button className="sync-chip" title="Slå på pushvarsler" onClick={() => void enableNotifications().catch((error: unknown) => notify(error instanceof Error ? error.message : "Kunne ikke slå på varsler."))}>
+          <button className="sync-chip" title={account?.role === "child" ? "Slå på pushvarsler om utbetaling" : "Slå på påminnelser"} onClick={() => {
+            const enable = account?.role === "child" ? registerPayoutPush(true) : enableNotifications();
+            void enable.then(() => notify("Varsler er slått på.")).catch((error: unknown) => notify(error instanceof Error ? error.message : "Kunne ikke slå på varsler."));
+          }}>
             <Bell size={15} /><span>Varsler</span>
           </button>
           {account?.role === "child" ? (
@@ -693,6 +702,7 @@ function App() {
       </header>
 
       <main className="main-content">
+        {account?.role === "child" && <PayoutNotifications key={user.uid} userId={user.uid} onError={notify} />}
         {activeTab === "child" ? (
           <ChildView
             family={family}
