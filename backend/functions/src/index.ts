@@ -873,20 +873,29 @@ async function consumeImageGenerationQuota(
 app.post("/api/images/chore", requireParent, async (req, res, next) => {
   const uid = getFamilyUid(req, res);
   if (!uid || !req.uid) return;
+  const rawPrompt = req.body?.prompt;
   const rawTitle = req.body?.title;
   const rawDescription = req.body?.description ?? "";
-  if (
-    typeof rawTitle !== "string"
-    || !rawTitle.trim()
-    || rawTitle.length > 100
-    || typeof rawDescription !== "string"
-    || rawDescription.length > 250
-  ) {
-    res.status(400).json({ error: "A valid chore title and description are required." });
-    return;
+  let prompt: string;
+  if (typeof rawPrompt === "string") {
+    if (!rawPrompt.trim() || rawPrompt.length > 1000) {
+      res.status(400).json({ error: "A valid image prompt of at most 1000 characters is required." });
+      return;
+    }
+    prompt = rawPrompt.trim();
+  } else {
+    if (
+      typeof rawTitle !== "string"
+      || !rawTitle.trim()
+      || rawTitle.length > 100
+      || typeof rawDescription !== "string"
+      || rawDescription.length > 250
+    ) {
+      res.status(400).json({ error: "A valid chore title and description are required." });
+      return;
+    }
+    prompt = `A warm, playful, simple children's book illustration for a family chore called "${rawTitle.trim()}". ${rawDescription.trim()}. No text, no letters, square composition, soft natural colors.`;
   }
-  const title = rawTitle.trim();
-  const description = rawDescription.trim();
   try {
     const quotaExceeded = await consumeImageGenerationQuota(uid, new Date());
     if (quotaExceeded) {
@@ -912,7 +921,7 @@ app.post("/api/images/chore", requireParent, async (req, res, next) => {
       url: endpoint,
       method: "POST",
       data: {
-        instances: [{ prompt: `A warm, playful, simple children's book illustration for a family chore called "${title}". ${description}. No text, no letters, square composition, soft natural colors.` }],
+        instances: [{ prompt }],
         parameters: { sampleCount: 1, aspectRatio: "1:1", personGeneration: "dont_allow" },
       },
     });

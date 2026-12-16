@@ -4,12 +4,15 @@ import {
   Check,
   Copy,
   History,
+  ImagePlus,
+  Loader2,
   LogIn,
   LogOut,
   Pencil,
   Plus,
   Settings2,
   Smile,
+  Sparkles,
   UserPlus,
   Users,
   X,
@@ -68,6 +71,9 @@ function App() {
   const [notice, setNotice] = useState("");
   const [choreForm, setChoreForm] = useState<ChoreForm>(emptyChoreForm);
   const [editingChoreId, setEditingChoreId] = useState<string | null>(null);
+  const [choreImagePrompt, setChoreImagePrompt] = useState("");
+  const [choreImagePromptOpen, setChoreImagePromptOpen] = useState(false);
+  const [generatingChoreImage, setGeneratingChoreImage] = useState(false);
   const [routineTitle, setRoutineTitle] = useState("");
   const [routineWeekdays, setRoutineWeekdays] = useState([1, 2, 3, 4, 5]);
   const [editingRoutineId, setEditingRoutineId] = useState<string | null>(null);
@@ -276,6 +282,8 @@ function App() {
   function openNewChore() {
     setChoreForm(emptyChoreForm());
     setEditingChoreId(null);
+    setChoreImagePrompt("");
+    setChoreImagePromptOpen(false);
     setDialog("chore");
   }
 
@@ -283,7 +291,38 @@ function App() {
     const { id, ...form } = chore;
     setChoreForm(form);
     setEditingChoreId(id);
+    setChoreImagePrompt(chore.aiImagePrompt ?? "");
+    setChoreImagePromptOpen(false);
     setDialog("chore");
+  }
+
+  function defaultChoreImagePrompt(title: string, description: string) {
+    const task = [title.trim(), description.trim()].filter(Boolean).join(". ");
+    return task
+      ? `Lag en varm og leken barnebokillustrasjon av oppgaven: ${task}. Ingen tekst eller bokstaver, kvadratisk komposisjon og myke naturfarger.`
+      : "";
+  }
+
+  async function createChoreImage() {
+    const prompt = choreImagePrompt.trim();
+    if (!user) {
+      notify("Logg inn som forelder for å generere et bilde.");
+      return;
+    }
+    if (!prompt) {
+      notify("Skriv inn en prompt for bildet.");
+      return;
+    }
+    setGeneratingChoreImage(true);
+    try {
+      const aiImageUrl = await generateChoreImage(prompt, choreForm.title, choreForm.description);
+      setChoreForm((current) => ({ ...current, aiImageUrl, aiImagePrompt: prompt }));
+      notify("Bildet er klart. Lagre oppgaven for å bruke det.");
+    } catch (error) {
+      notify(error instanceof Error ? `Bildet kunne ikke lages: ${error.message}` : "Bildet kunne ikke lages.");
+    } finally {
+      setGeneratingChoreImage(false);
+    }
   }
 
   function saveChore(event: React.FormEvent<HTMLFormElement>) {
@@ -298,6 +337,8 @@ function App() {
       ...choreForm,
       id: choreId,
       title: choreForm.title.trim(),
+      price: choreForm.price === "" ? 0 : choreForm.price,
+      aiImagePrompt: choreImagePrompt.trim() || undefined,
       ...(choreForm.repeatEveryDays || choreForm.repeatEveryWeeks
         ? { recurrenceStartDate: choreForm.recurrenceStartDate ?? dateKey() }
         : { dueWeekday: undefined, onlyOnDueDay: false, recurrenceStartDate: undefined }),
@@ -308,19 +349,12 @@ function App() {
         ? current.chores.map((chore) => chore.id === editingChoreId ? savedChore : chore)
         : [...current.chores, savedChore],
     }));
-    const wasEditing = Boolean(editingChoreId);
     setChoreForm(emptyChoreForm());
     setEditingChoreId(null);
+    setChoreImagePrompt("");
+    setChoreImagePromptOpen(false);
     setDialog(null);
-    notify(wasEditing ? "Oppgaven er oppdatert." : "Oppgaven er lagt til.");
-    if (user && !wasEditing) {
-      void generateChoreImage(savedChore.title, savedChore.description)
-        .then((aiImageUrl) => updateFamily((current) => ({
-          ...current,
-          chores: current.chores.map((chore) => chore.id === savedChore.id ? { ...chore, aiImageUrl } : chore),
-        })))
-        .catch((error: unknown) => notify(error instanceof Error ? `Oppgaven er lagret, men bildet kunne ikke lages: ${error.message}` : "Oppgaven er lagret, men bildet kunne ikke lages."));
-    }
+    notify(editingChoreId ? "Oppgaven er oppdatert." : "Oppgaven er lagt til.");
   }
 
   function openNewRoutine() {
@@ -810,13 +844,15 @@ function App() {
       </nav>}
 
       {dialog === "chore" && (
-        <Modal title={editingChoreId ? "Rediger oppgave" : "Ny oppgave"} onClose={() => setDialog(null)}>
+        <Modal title={editingChoreId ? "Rediger oppgave" : "Ny oppgave"} onClose={() => {
+          if (!generatingChoreImage) setDialog(null);
+        }}>
           <form className="form-stack" onSubmit={saveChore}>
             <label>Hva skal gjøres?<input required autoFocus value={choreForm.title} onChange={(event) => setChoreForm({ ...choreForm, title: event.target.value })} placeholder="F.eks. Vanne plantene" /></label>
-            <label>En liten beskrivelse <span className="optional">(valgfritt)</span><input value={choreForm.description} onChange={(event) => setChoreForm({ ...choreForm, description: event.target.value })} placeholder="Slik vet barna hva de skal gjøre" /></label>
+            <label><span>En liten beskrivelse <span className="optional">(valgfritt)</span></span><input value={choreForm.description} onChange={(event) => setChoreForm({ ...choreForm, description: event.target.value })} placeholder="Slik vet barna hva de skal gjøre" /></label>
             <div className="form-row">
-              <label>Belønning (kr)<input type="number" min="0" step="1" value={choreForm.price} onChange={(event) => setChoreForm({ ...choreForm, price: Number(event.target.value) })} /></label>
-              {!choreForm.repeatEveryDays && !choreForm.repeatEveryWeeks && <label>Frist <span className="optional">(valgfritt)</span><input type="date" value={choreForm.dueDate} onChange={(event) => setChoreForm({ ...choreForm, dueDate: event.target.value })} /></label>}
+              <label>Belønning (kr)<input type="number" min="0" step="1" value={choreForm.price} onChange={(event) => setChoreForm({ ...choreForm, price: event.target.value === "" ? "" : Number(event.target.value) })} /></label>
+              {!choreForm.repeatEveryDays && !choreForm.repeatEveryWeeks && <label><span>Frist <span className="optional">(valgfritt)</span></span><input type="date" value={choreForm.dueDate} onChange={(event) => setChoreForm({ ...choreForm, dueDate: event.target.value })} /></label>}
             </div>
             <label className="toggle-row"><input type="checkbox" checked={Boolean(choreForm.repeatEveryDays || choreForm.repeatEveryWeeks)} onChange={(event) => setChoreForm({ ...choreForm, repeatEveryDays: undefined, repeatEveryWeeks: event.target.checked ? 1 : undefined, dueWeekday: choreForm.dueWeekday ?? (new Date().getDay() || 7), dueDate: "" })} /><span>Repeterende oppgave<small>Velg hvor ofte oppgaven skal komme tilbake</small></span></label>
             {(choreForm.repeatEveryDays || choreForm.repeatEveryWeeks) && (
@@ -866,7 +902,44 @@ function App() {
                 </label>
               ))}
             </fieldset>
-            <Button type="submit" className="full-button" disabled={choreForm.availableWeekdays?.length === 0 || Boolean(choreForm.repeatEveryWeeks && choreForm.onlyOnDueDay && choreForm.availableWeekdays && choreForm.dueWeekday && !choreForm.availableWeekdays.includes(choreForm.dueWeekday))}>
+            <div className="chore-image-generator">
+              <Button
+                type="button"
+                variant="soft"
+                className="full-button"
+                onClick={() => {
+                  if (!choreImagePromptOpen) {
+                    setChoreImagePrompt((current) => current || choreForm.aiImagePrompt || defaultChoreImagePrompt(choreForm.title, choreForm.description));
+                  }
+                  setChoreImagePromptOpen((open) => !open);
+                }}
+              >
+                <Sparkles size={17} /> {choreImagePromptOpen ? "Skjul bildeprompt" : "Generer ikon"}
+              </Button>
+              {choreImagePromptOpen && (
+                <div className="chore-image-panel">
+                  <label htmlFor="chore-image-prompt">Prompt for bildet
+                    <textarea
+                      id="chore-image-prompt"
+                      rows={4}
+                      maxLength={1000}
+                      value={choreImagePrompt}
+                      onChange={(event) => setChoreImagePrompt(event.target.value)}
+                      placeholder="Beskriv bildet du vil lage"
+                      disabled={generatingChoreImage}
+                    />
+                    <small>Prompten brukes direkte når bildet genereres.</small>
+                  </label>
+                  {choreForm.aiImageUrl && <img className="chore-image-preview" src={choreForm.aiImageUrl} alt="Forhåndsvisning av oppgaveikon" />}
+                  {!user && <small>Logg inn som forelder for å lage bilde.</small>}
+                  <Button type="button" className="full-button" onClick={() => void createChoreImage()} disabled={!user || generatingChoreImage || !choreImagePrompt.trim()}>
+                    {generatingChoreImage ? <Loader2 className="spin" size={17} /> : <ImagePlus size={17} />}
+                    {generatingChoreImage ? "Lager bilde ..." : choreForm.aiImageUrl ? "Lag nytt bilde" : "Lag bilde"}
+                  </Button>
+                </div>
+              )}
+            </div>
+            <Button type="submit" className="full-button" disabled={generatingChoreImage || choreForm.availableWeekdays?.length === 0 || Boolean(choreForm.repeatEveryWeeks && choreForm.onlyOnDueDay && choreForm.availableWeekdays && choreForm.dueWeekday && !choreForm.availableWeekdays.includes(choreForm.dueWeekday))}>
               {editingChoreId ? <Pencil size={17} /> : <Plus size={18} />}
               {editingChoreId ? "Lagre endringer" : "Legg til oppgave"}
             </Button>

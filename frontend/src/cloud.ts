@@ -190,8 +190,8 @@ export async function logoutChildSession(childId: string): Promise<void> {
   await request(`/api/children/${encodeURIComponent(childId)}/logout`, "POST");
 }
 
-export async function generateChoreImage(title: string, description: string): Promise<string> {
-  const result = await request("/api/images/chore", "POST", { title, description }) as { imageUrl: string };
+export async function generateChoreImage(prompt: string, title: string, description: string): Promise<string> {
+  const result = await request("/api/images/chore", "POST", { prompt, title, description }) as { imageUrl: string };
   return result.imageUrl;
 }
 

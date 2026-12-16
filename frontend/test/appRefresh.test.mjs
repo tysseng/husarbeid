@@ -157,9 +157,19 @@ test("cleanup removes listeners and cancels pending reload retries", (t) => {
   assert.equal(app.reload.mock.callCount(), 0);
 });
 
-test("hosting never caches the app shell or application files", async () => {
+test("hosting caches only the startup logo, not the app shell or application files", async () => {
   const { hosting } = JSON.parse(await readFile(new URL("../../firebase.json", import.meta.url), "utf8"));
   assert.deepEqual(hosting.headers, [
     { source: "**", headers: [{ key: "Cache-Control", value: "no-store" }] },
+    { source: "/piggybank2.png", headers: [{ key: "Cache-Control", value: "public, max-age=86400" }] },
   ]);
+});
+
+test("preloads the same logo used on the login screen and in the header", async () => {
+  const html = await readFile(new URL("../index.html", import.meta.url), "utf8");
+  const app = await readFile(new URL("../src/App.tsx", import.meta.url), "utf8");
+  await readFile(new URL("../public/piggybank2.png", import.meta.url));
+  assert.match(html, /<link rel="preload" href="\.\/piggybank2\.png" as="image" \/>/);
+  assert.match(app, /className="login-logo" src="\.\/piggybank2\.png"/);
+  assert.match(app, /className="brand-mark" src="\.\/piggybank2\.png"/);
 });

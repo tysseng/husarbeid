@@ -25,6 +25,7 @@ export interface Chore {
   availableWeekdays?: number[];
   icon: string;
   aiImageUrl?: string;
+  aiImagePrompt?: string;
   requiresPhoto?: boolean;
   assignedChildIds?: string[];
   schedule?: "daily" | "always";
