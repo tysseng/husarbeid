@@ -463,6 +463,15 @@ function App() {
     }
   }
 
+  async function copyChildLoginUrl() {
+    try {
+      await navigator.clipboard.writeText(childLoginUrl);
+      notify("Innloggingslenken er kopiert.");
+    } catch (error: unknown) {
+      notify(error instanceof Error ? error.message : "Lenken kunne ikke kopieres.");
+    }
+  }
+
   async function createParentInviteCode() {
     setAccountActionPending(true);
     try {
@@ -942,7 +951,9 @@ function App() {
         }}>
           <div className="child-login-qr">
             <QRCodeSVG value={childLoginUrl} size={240} level="M" />
-            <p>La barnet skanne koden med kameraet. Koden kan brukes én gang og utløper etter fem minutter.</p>
+            <p>La barnet skanne koden med kameraet, eller kopier lenken og åpne den på barnets enhet. Den kan brukes én gang og utløper etter fem minutter.</p>
+            <div className="form-stack full-button"><label>Innloggingslenke<input readOnly value={childLoginUrl} /></label></div>
+            <Button className="full-button" onClick={() => void copyChildLoginUrl()}><Copy size={17} /> Kopier lenke</Button>
           </div>
         </Modal>
       )}
