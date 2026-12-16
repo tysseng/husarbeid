@@ -9,6 +9,7 @@ import {
   signInWithEmailAndPassword,
   signInWithPopup,
   signOut,
+  updateProfile,
   type IdTokenResult,
   type User,
 } from "firebase/auth";
@@ -91,6 +92,10 @@ export async function redeemChildLoginLink(familyUid: string, childId: string, t
 
 export async function signOutParent(): Promise<void> {
   if (auth) await signOut(auth);
+}
+
+export async function updateParentName(user: User, name: string): Promise<void> {
+  await updateProfile(user, { displayName: name });
 }
 
 async function request(path: string, method: "GET" | "PUT" | "POST", payload?: unknown, signal?: AbortSignal) {

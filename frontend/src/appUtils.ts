@@ -1,9 +1,37 @@
+import type { Routine, RoutineCheck } from "./types";
+
 export function formatMoney(value: number) {
   return new Intl.NumberFormat("nb-NO", {
     style: "currency",
     currency: "NOK",
     maximumFractionDigits: 0,
   }).format(value);
+}
+
+export function formatDateTime(value: string) {
+  return new Intl.DateTimeFormat("nb-NO", {
+    dateStyle: "medium",
+    timeStyle: "short",
+  }).format(new Date(value));
+}
+
+export function getPerfectRoutineDays(routines: Routine[], checks: RoutineCheck[], childId: string) {
+  const completedByDate = new Map<string, Set<string>>();
+  for (const check of checks) {
+    if (check.childId !== childId || !check.done) continue;
+    const completed = completedByDate.get(check.date) ?? new Set<string>();
+    completed.add(check.routineId);
+    completedByDate.set(check.date, completed);
+  }
+
+  return [...completedByDate.entries()]
+    .filter(([date, completed]) => {
+      const weekday = dateFromKey(date).getDay() || 7;
+      const scheduled = routines.filter((routine) => routine.weekdays.includes(weekday));
+      return scheduled.length > 0 && scheduled.every((routine) => completed.has(routine.id));
+    })
+    .map(([date]) => date)
+    .sort();
 }
 
 export function dateKey(now = new Date()) {

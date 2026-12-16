@@ -36,6 +36,7 @@ export interface Completion {
   childId: string;
   choreId: string;
   completedAt: string;
+  statusChangedAt?: string;
   paid: boolean;
   paidAt?: string;
   status?: "pending" | "approved" | "rejected";

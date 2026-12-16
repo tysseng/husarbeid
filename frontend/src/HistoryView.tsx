@@ -1,5 +1,5 @@
 import { Check, ChevronDown, History } from "lucide-react";
-import { formatMoney } from "./appUtils";
+import { formatDateTime, formatMoney } from "./appUtils";
 import type { Child, Completion, FamilyState } from "./types";
 import { Avatar, Button, Card, EmptyState } from "./ui";
 
@@ -23,7 +23,7 @@ export function HistoryView({ family, onSetCompletionStatus }: HistoryViewProps)
     .sort((a, b) => b.completedAt.localeCompare(a.completedAt));
   const rejected = family.completions
     .filter((item) => item.status === "rejected")
-    .sort((a, b) => b.completedAt.localeCompare(a.completedAt));
+    .sort((a, b) => (b.statusChangedAt ?? b.completedAt).localeCompare(a.statusChangedAt ?? a.completedAt));
   const paid = family.completions
     .filter((item) => item.paid && item.status !== "rejected")
     .reduce<Payout[]>((payouts, completion) => {
@@ -55,10 +55,6 @@ export function HistoryView({ family, onSetCompletionStatus }: HistoryViewProps)
     return family.chores.find((chore) => chore.id === item.choreId)?.title ?? "Oppgave";
   }
 
-  function dateLabel(value: string) {
-    return new Intl.DateTimeFormat("nb-NO", { dateStyle: "medium" }).format(new Date(value));
-  }
-
   function childFor(item: Completion) {
     return family.children.find((child) => child.id === item.childId);
   }
@@ -86,7 +82,7 @@ export function HistoryView({ family, onSetCompletionStatus }: HistoryViewProps)
                   <Avatar emoji={child?.emoji ?? "🙂"} color={child?.color ?? "#ddd"} small />
                   <div className="history-task-copy">
                     <strong>{taskName(item)}</strong>
-                    <small>{child?.name ?? "Barn"} · {item.status === "pending" ? "Venter på godkjenning" : "Ikke utbetalt"} · {dateLabel(item.completedAt)}</small>
+                    <small>{child?.name ?? "Barn"} · {item.status === "pending" ? "Venter på godkjenning" : "Ikke utbetalt"} · Utført {formatDateTime(item.completedAt)}{item.status === "approved" && item.statusChangedAt ? ` · Godkjent ${formatDateTime(item.statusChangedAt)}` : ""}</small>
                   </div>
                   <span className="activity-price">{formatMoney(chore?.price ?? 0)}</span>
                 </Card>
@@ -108,7 +104,7 @@ export function HistoryView({ family, onSetCompletionStatus }: HistoryViewProps)
                   <Avatar emoji={payout.child?.emoji ?? "🙂"} color={payout.child?.color ?? "#ddd"} small />
                   <span className="payout-summary-copy">
                     <strong>{payout.child?.name ?? "Barn"}</strong>
-                    <small>{payout.paidAt ? dateLabel(payout.paidAt) : "Tidligere utbetaling · dato ikke registrert"} · {payout.completions.length} {payout.completions.length === 1 ? "oppgave" : "oppgaver"}</small>
+                    <small>{payout.paidAt ? `Utbetalt ${formatDateTime(payout.paidAt)}` : "Tidligere utbetaling · dato ikke registrert"} · {payout.completions.length} {payout.completions.length === 1 ? "oppgave" : "oppgaver"}</small>
                   </span>
                   <strong className="activity-price">{formatMoney(amount(payout.completions))}</strong>
                   <ChevronDown className="payout-chevron" size={18} />
@@ -120,7 +116,7 @@ export function HistoryView({ family, onSetCompletionStatus }: HistoryViewProps)
                     .map((item) => (
                       <div className="payout-task" key={item.id}>
                         <span>{taskName(item)}</span>
-                        <small>{dateLabel(item.completedAt)}</small>
+                        <small>Utført {formatDateTime(item.completedAt)}</small>
                         <strong>{formatMoney(family.chores.find((chore) => chore.id === item.choreId)?.price ?? 0)}</strong>
                       </div>
                     ))}
@@ -144,8 +140,8 @@ export function HistoryView({ family, onSetCompletionStatus }: HistoryViewProps)
                 <Card className="history-task rejected-history-task" key={item.id}>
                   <Avatar emoji={child?.emoji ?? "🙂"} color={child?.color ?? "#ddd"} small />
                   <div className="history-task-copy">
-                    <strong>{taskName(item)}</strong>
-                    <small>{child?.name ?? "Barn"} · Avvist {dateLabel(item.completedAt)}</small>
+                    <strong>{taskName(item)} <span className="rejected-by">· {child?.name ?? "Barn"}</span></strong>
+                    <small>{item.statusChangedAt ? `Avvist ${formatDateTime(item.statusChangedAt)}` : "Avvist · tidspunkt ikke registrert"} · Utført {formatDateTime(item.completedAt)}</small>
                   </div>
                   <span className="rejected-task-price">− {formatMoney(chore?.price ?? 0)}</span>
                   <Button variant="soft" onClick={() => onSetCompletionStatus(item.id, "approved")} aria-label={`Godkjenn ${taskName(item)} for ${child?.name ?? "barnet"}`}>

@@ -4,6 +4,7 @@ import {
   Check,
   ClipboardList,
   Cloud,
+  Copy,
   History,
   House,
   LogIn,
@@ -33,6 +34,7 @@ import {
   signInChild,
   signInParent,
   signOutParent,
+  updateParentName,
   watchUser,
   type AccountInfo,
 } from "./cloud";
@@ -51,6 +53,9 @@ function App() {
   const [childId, setChildId] = useState("");
   const [dialog, setDialog] = useState<Dialog>(null);
   const [user, setUser] = useState<User | null>(null);
+  const [parentDisplayName, setParentDisplayName] = useState("");
+  const [parentNameDraft, setParentNameDraft] = useState("");
+  const [parentProfileIsFirstLogin, setParentProfileIsFirstLogin] = useState(false);
   const [account, setAccount] = useState<AccountInfo | null>(null);
   const [selectedDate, setSelectedDate] = useState(dateKey());
   const [authChecked, setAuthChecked] = useState(false);
@@ -80,6 +85,7 @@ function App() {
   const [childLoginUrl, setChildLoginUrl] = useState("");
   const [childLoginName, setChildLoginName] = useState("");
   const childLoginAttempted = useRef(false);
+  const parentProfilePromptedFor = useRef<string | null>(null);
   const notify = useCallback((message: string) => setNotice(message), []);
   const familyState = useFamilyState({
     sessionKey: JSON.stringify([user?.uid, account?.familyUid, loadAttempt]),
@@ -160,6 +166,7 @@ function App() {
     const unsubscribe = watchUser((nextUser) => {
       const currentGeneration = ++generation;
       setUser(nextUser);
+      setParentDisplayName(nextUser?.displayName ?? "");
       setAuthChecked(!nextUser);
       setAccount(null);
       setCloudReady(false);
@@ -187,6 +194,22 @@ function App() {
       unsubscribe();
     };
   }, [loadAttempt]);
+
+  useEffect(() => {
+    if (!user || account?.role !== "parent" || parentProfilePromptedFor.current === user.uid) return;
+    parentProfilePromptedFor.current = user.uid;
+    const profileKey = `husvenn-parent-name:${user.uid}`;
+    let profileComplete = false;
+    try {
+      profileComplete = window.localStorage.getItem(profileKey) === "done";
+    } catch (error: unknown) {
+      notify(error instanceof Error ? `Kunne ikke lese foreldreprofilen: ${error.message}` : "Kunne ikke lese foreldreprofilen.");
+    }
+    if (profileComplete) return;
+    setParentNameDraft(user.displayName ?? "");
+    setParentProfileIsFirstLogin(true);
+    setDialog("parent-profile");
+  }, [user, account, notify]);
 
   useEffect(() => {
     const timer = window.setInterval(() => {
@@ -529,13 +552,57 @@ function App() {
   }
 
   function setCompletionStatus(completionId: string, status: "approved" | "rejected") {
+    const statusChangedAt = new Date().toISOString();
     updateFamily((current) => ({
       ...current,
       completions: current.completions.map((item) =>
-        item.id === completionId ? { ...item, status } : item,
+        item.id === completionId ? { ...item, status, statusChangedAt } : item,
       ),
     }));
     notify(status === "approved" ? "Oppgaven er godkjent." : "Oppgaven er flyttet til avvist-listen.");
+  }
+
+  function moveRoutine(routineId: string, direction: -1 | 1) {
+    updateFamily((current) => {
+      const index = current.routines.findIndex((routine) => routine.id === routineId);
+      const targetIndex = index + direction;
+      if (index < 0 || targetIndex < 0 || targetIndex >= current.routines.length) return current;
+      const routines = [...current.routines];
+      [routines[index], routines[targetIndex]] = [routines[targetIndex], routines[index]];
+      return { ...current, routines };
+    });
+  }
+
+  async function saveParentProfile(event: React.FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    const name = parentNameDraft.trim();
+    if (!user || !name) return;
+    try {
+      await updateParentName(user, name);
+      setParentDisplayName(name);
+      try {
+        window.localStorage.setItem(`husvenn-parent-name:${user.uid}`, "done");
+      } catch (error: unknown) {
+        notify(error instanceof Error ? `Navnet er lagret, men oppsettstatusen kunne ikke lagres: ${error.message}` : "Navnet er lagret, men oppsettstatusen kunne ikke lagres.");
+      }
+      setParentProfileIsFirstLogin(false);
+      setDialog(null);
+      notify("Foreldreprofilen er oppdatert.");
+    } catch (error: unknown) {
+      notify(error instanceof Error ? error.message : "Foreldreprofilen kunne ikke oppdateres.");
+    }
+  }
+
+  function closeParentProfile() {
+    if (parentProfileIsFirstLogin && user) {
+      try {
+        window.localStorage.setItem(`husvenn-parent-name:${user.uid}`, "done");
+      } catch (error: unknown) {
+        notify(error instanceof Error ? `Kunne ikke lagre oppsettstatusen: ${error.message}` : "Kunne ikke lagre oppsettstatusen.");
+      }
+    }
+    setParentProfileIsFirstLogin(false);
+    setDialog(null);
   }
 
   function switchRole(nextRole: Role) {
@@ -613,7 +680,7 @@ function App() {
             </div>
           ) : (
             <button className="sync-chip" onClick={() => void signOutParent().catch((error: unknown) => notify(error instanceof Error ? error.message : "Kunne ikke logge ut."))} title="Logg ut">
-              <Cloud size={15} /> <span>{user.displayName?.split(" ")[0] ?? "Innlogget"}</span><LogOut size={14} />
+              <Cloud size={15} /> <span>{parentDisplayName.split(" ")[0] || "Innlogget"}</span><LogOut size={14} />
             </button>
           )}
           {account?.role !== "child" && (
@@ -646,6 +713,7 @@ function App() {
         ) : activeTab === "parent" ? (
           <ParentView
             family={family}
+            parentName={parentDisplayName}
             selectedChild={selectedChild}
             todayRoutines={todayRoutines}
             periodCompletions={periodCompletions}
@@ -655,6 +723,7 @@ function App() {
             onDeleteChore={deleteChore}
             onAddRoutine={openNewRoutine}
             onEditRoutine={openEditRoutine}
+            onMoveRoutine={moveRoutine}
             onOpenAdmin={() => onNav("admin")}
             onRemoveRoutine={removeRoutine}
             onMarkPaid={markPaid}
@@ -666,6 +735,12 @@ function App() {
         ) : activeTab === "admin" ? (
           <UserAdminView
             family={family}
+            parentName={parentDisplayName}
+            onEditParent={() => {
+              setParentNameDraft(parentDisplayName);
+              setParentProfileIsFirstLogin(false);
+              setDialog("parent-profile");
+            }}
             onAddChild={() => {
               setAccountChildId(undefined);
               setChildName("");
@@ -841,6 +916,15 @@ function App() {
           </form>
         </Modal>
       )}
+      {dialog === "parent-profile" && (
+        <Modal title={parentProfileIsFirstLogin ? "Velkommen til Husvenn" : "Rediger foreldreprofil"} onClose={closeParentProfile}>
+          <form className="form-stack" onSubmit={(event) => void saveParentProfile(event)}>
+            {parentProfileIsFirstLogin && <p>Hva skal familien kalle deg? Du kan endre navnet senere under Brukere.</p>}
+            <label>Ditt navn<input required autoFocus maxLength={80} value={parentNameDraft} onChange={(event) => setParentNameDraft(event.target.value)} /></label>
+            <Button type="submit" className="full-button"><Pencil size={17} /> Lagre navn</Button>
+          </form>
+        </Modal>
+      )}
       {dialog === "child-login" && childLoginUrl && (
         <Modal title={`Logg inn for ${childLoginName}`} onClose={() => {
           setDialog(null);
@@ -859,7 +943,7 @@ function App() {
             {parentInviteCode ? (
               <>
                 <label>Invitasjonskode<input readOnly value={parentInviteCode} /></label>
-                <Button className="full-button" onClick={() => void copyParentInviteCode()}><UserPlus size={17} /> Kopier kode</Button>
+                <Button className="full-button" onClick={() => void copyParentInviteCode()}><Copy size={17} /> Kopier kode</Button>
               </>
             ) : (
               <Button className="full-button" onClick={() => void createParentInviteCode()} disabled={accountActionPending}>

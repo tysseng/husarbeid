@@ -9,10 +9,11 @@ import {
   ChevronRight,
   Coins,
   Sparkles,
+  Star,
   Trophy,
 } from "lucide-react";
 import { cloudEnabled, uploadCompletionImage } from "./cloud";
-import { dateFromKey, dateKey, formatMoney, resizeImage, shiftDate } from "./appUtils";
+import { dateFromKey, dateKey, formatMoney, getPerfectRoutineDays, resizeImage, shiftDate } from "./appUtils";
 import { getRecurrenceWindow, isChoreAvailable, recurrenceLabel, formatChoreDate } from "./choreSchedule";
 import type { Chore, FamilyState, Routine } from "./types";
 import { Avatar, Button, Card, EmptyState } from "./ui";
@@ -59,11 +60,14 @@ export function ChildView({
       && item.status !== "rejected"
       && dateKey(new Date(item.completedAt)) === selectedDate,
   );
+  const completedRoutineCount = todayRoutines.filter((routine) => doneRoutineIds.has(routine.id)).length;
   const completedTasks = [
-    ...completedCompletions.map((item) => family.chores.find((chore) => chore.id === item.choreId)?.title ?? "Oppgave"),
-    ...Array.from(doneRoutineIds, (id) => family.routines.find((routine) => routine.id === id)?.title ?? "Basisoppgave"),
+      ...completedCompletions.map((item) => family.chores.find((chore) => chore.id === item.choreId)?.title ?? "Oppgave"),
+      ...(completedRoutineCount ? [`Basisoppgaver (${completedRoutineCount})`] : []),
   ];
   const completedCount = completedTasks.length;
+  const collectedStars = child ? getPerfectRoutineDays(family.routines, family.routineChecks, child.id).length : 0;
+  const allRoutinesDone = todayRoutines.length > 0 && completedRoutineCount === todayRoutines.length;
   const progressPraise = completedCount >= 8
     ? { title: "Helt fantastisk!", detail: "For en imponerende innsats – du er en skikkelig superstjerne!" }
     : completedCount >= 5
@@ -160,11 +164,11 @@ export function ChildView({
           <section className="section-block">
             <div className="section-heading">
               <div><span className="eyebrow">En god start og slutt på dagen</span><h1>Ting du må huske</h1></div>
-              <span className="count-badge">{doneRoutineIds.size}/{todayRoutines.length}</span>
+              <span className="count-badge">{completedRoutineCount}/{todayRoutines.length}</span>
             </div>
             <div className="routine-progress">
-              <div className="progress-track"><span style={{ width: `${todayRoutines.length ? doneRoutineIds.size / todayRoutines.length * 100 : 0}%` }} /></div>
-              <span>{todayRoutines.length && doneRoutineIds.size === todayRoutines.length ? "Du klarte alt i dag! ✨" : `${todayRoutines.length - doneRoutineIds.size} småting igjen`}</span>
+              <div className="progress-track"><span style={{ width: `${todayRoutines.length ? completedRoutineCount / todayRoutines.length * 100 : 0}%` }} /></div>
+              <span>{allRoutinesDone ? "Alle basisoppgaver er gjort! ✨" : `${todayRoutines.length - completedRoutineCount} småting igjen`}</span>
             </div>
             <div className="routine-list">
               {todayRoutines.length ? todayRoutines.map((routine, index) => (
@@ -202,6 +206,7 @@ export function ChildView({
         <aside className="child-side-column">
           <Card className="mini-progress">
             <div className="mini-progress-heading"><Trophy size={18} /><span>Fin innsats i dag</span></div>
+            <div className="collected-stars"><Star size={15} fill="currentColor" /> {collectedStars} {collectedStars === 1 ? "stjerne samlet" : "stjerner samlet"}</div>
             <strong>{completedCount} <small>{completedCount === 1 ? "oppgave" : "oppgaver"} unnagjort</small></strong>
             <div className="progress-track"><span style={{ width: `${Math.min(completedCount * 25, 100)}%` }} /></div>
             <h3 className="progress-praise">{progressPraise.title}</h3>

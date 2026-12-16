@@ -4,6 +4,8 @@ import { Avatar, Button, Card, EmptyState } from "./ui";
 
 interface UserAdminViewProps {
   family: FamilyState;
+  parentName: string;
+  onEditParent: () => void;
   onAddChild: () => void;
   onEditChild: (child: FamilyState["children"][number]) => void;
   onLogoutChild: (child: FamilyState["children"][number]) => void;
@@ -17,6 +19,8 @@ interface UserAdminViewProps {
 
 export function UserAdminView({
   family,
+  parentName,
+  onEditParent,
   onAddChild,
   onEditChild,
   onLogoutChild,
@@ -30,6 +34,14 @@ export function UserAdminView({
   return (
     <>
       <div className="parent-heading"><div><h1>Brukere</h1><p>Administrer barnekontoer og del familien med en annen forelder.</p></div></div>
+
+      <section className="section-block parent-section">
+        <div className="section-heading"><h2>Foreldreprofil</h2></div>
+        <Card className="parent-profile-row">
+          <div><strong>{parentName || "Navn ikke angitt"}</strong><small>Navnet vises i Husvenn.</small></div>
+          <Button variant="soft" onClick={onEditParent}><Pencil size={15} /> Rediger</Button>
+        </Card>
+      </section>
 
       <section className="section-block parent-section">
         <div className="section-heading"><h2>Barnekontoer</h2><Button onClick={onAddChild}><Plus size={16} /> Legg til barn</Button></div>

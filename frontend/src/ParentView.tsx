@@ -1,5 +1,7 @@
 import {
   ArrowUpRight,
+  ArrowDown,
+  ArrowUp,
   BadgeCheck,
   Check,
   CircleDollarSign,
@@ -11,7 +13,7 @@ import {
   Users,
   Wallet,
 } from "lucide-react";
-import { dateKey, formatMoney } from "./appUtils";
+import { dateKey, formatDateTime, formatMoney, getPerfectRoutineDays } from "./appUtils";
 import { weekdays } from "./appData";
 import { recurrenceLabel } from "./choreSchedule";
 import type { Chore, FamilyState, Routine } from "./types";
@@ -20,6 +22,7 @@ import { CompletionImage } from "./CompletionImage";
 
 interface ParentViewProps {
   family: FamilyState;
+  parentName: string;
   selectedChild: FamilyState["children"][number] | undefined;
   todayRoutines: Routine[];
   periodCompletions: FamilyState["completions"];
@@ -29,6 +32,7 @@ interface ParentViewProps {
   onDeleteChore: (id: string) => void;
   onAddRoutine: () => void;
   onEditRoutine: (routine: Routine) => void;
+  onMoveRoutine: (routineId: string, direction: -1 | 1) => void;
   onOpenAdmin: () => void;
   onRemoveRoutine: (id: string, day: number | "all") => void;
   onMarkPaid: (child: FamilyState["children"][number] | undefined) => void;
@@ -40,6 +44,7 @@ interface ParentViewProps {
 
 export function ParentView({
   family,
+  parentName,
   selectedChild,
   todayRoutines,
   periodCompletions,
@@ -49,6 +54,7 @@ export function ParentView({
   onDeleteChore,
   onAddRoutine,
   onEditRoutine,
+  onMoveRoutine,
   onOpenAdmin,
   onRemoveRoutine,
   onMarkPaid,
@@ -81,7 +87,7 @@ export function ParentView({
   return (
     <>
       <div className="parent-heading">
-        <div><h1>Hei, forelder <span>👋</span></h1><p>Små oppgaver, store mestringsøyeblikk.</p></div>
+        <div><h1>Hei, {parentName || "forelder"} <span>👋</span></h1><p>Små oppgaver, store mestringsøyeblikk.</p></div>
       </div>
 
       {!family.children.length ? (
@@ -97,7 +103,7 @@ export function ParentView({
                 return (
                   <Card className="approval-card" key={item.id}>
                     {item.photoUrl && <CompletionImage src={item.photoUrl} alt={`Bilde levert for ${chore?.title ?? "oppgaven"}`} />}
-                    <div className="approval-copy"><strong>{chore?.title ?? "Oppgave"}</strong><small>{child?.name ?? "Barn"} · {formatMoney(chore?.price ?? 0)}</small></div>
+                    <div className="approval-copy"><strong>{chore?.title ?? "Oppgave"}</strong><small>{child?.name ?? "Barn"} · Utført {formatDateTime(item.completedAt)} · {formatMoney(chore?.price ?? 0)}</small></div>
                     <div className="approval-actions">
                       <Button variant="danger" onClick={() => onSetCompletionStatus(item.id, "rejected")}>Avvis</Button>
                       <Button onClick={() => onSetCompletionStatus(item.id, "approved")}><Check size={16} /> Godkjenn</Button>
@@ -113,12 +119,13 @@ export function ParentView({
             <div className="children-grid">
               {childItems.map(({ child, done, routinesCount, pending }) => {
                 const allDone = routinesCount > 0 && done === routinesCount;
+                const stars = getPerfectRoutineDays(family.routines, family.routineChecks, child.id).length;
                 return (
                   <Card className={`child-status-card ${allDone ? "all-done" : ""}`} key={child.id} onClick={() => onSelectChild(child.id)}>
                     <div className="child-status-top"><Avatar emoji={child.emoji} color={child.color} /><span className={`status-mark ${allDone ? "is-done" : ""}`}>{allDone ? <Check size={15} /> : <span>{routinesCount - done}</span>}</span></div>
                     <h3>{child.name}</h3>
                     <p className="status-description">{routinesCount === 0 ? "Ingen basisoppgaver i dag" : allDone ? "Alle basisoppgaver gjort!" : `${done} av ${routinesCount} basisoppgaver`}</p>
-                    <div className="status-bottom"><span><Wallet size={14} /> {formatMoney(pending)}</span><button onClick={(event) => { event.stopPropagation(); onSelectChild(child.id); }}>Se oversikt <ArrowUpRight size={14} /></button></div>
+                    <div className="status-bottom"><span><Wallet size={14} /> {formatMoney(pending)}</span><span className="status-stars"><Sparkles size={13} /> {stars}</span><button onClick={(event) => { event.stopPropagation(); onSelectChild(child.id); }}>Se oversikt <ArrowUpRight size={14} /></button></div>
                   </Card>
                 );
               })}
@@ -149,7 +156,7 @@ export function ParentView({
                     const chore = family.chores.find((entry) => entry.id === item.choreId);
                     return <div className="activity-item" key={item.id}>
                       <Avatar emoji={child?.emoji ?? "🙂"} color={child?.color ?? "#ddd"} small />
-                      <div><strong>{child?.name ?? "Barn"} <span>gjorde</span> {chore?.title ?? "en oppgave"}</strong><small>{new Intl.DateTimeFormat("nb-NO", { hour: "2-digit", minute: "2-digit" }).format(new Date(item.completedAt))}</small></div>
+                      <div><strong>{child?.name ?? "Barn"} <span>gjorde</span> {chore?.title ?? "en oppgave"}</strong><small>{formatDateTime(item.completedAt)}</small></div>
                       <span className="activity-price">{formatMoney(chore?.price ?? 0)}</span>
                     </div>;
                   })}
@@ -162,11 +169,13 @@ export function ParentView({
             <div className="section-heading"><h2>Basisoppgaver</h2><Button variant="soft" onClick={onAddRoutine}><Plus size={16} /> Ny basisoppgave</Button></div>
             {family.routines.length ? (
               <Card className="basis-manage">
-                {family.routines.map((routine) => (
+                {family.routines.map((routine, index) => (
                   <div className="basis-manage-row" key={routine.id}>
                     <span className="routine-emoji">🌱</span><strong>{routine.title}</strong>
                     <span className="basis-days">{routine.weekdays.map((day) => weekdays.find((item) => item.id === day)?.short).join(" · ")}</span>
                     <div className="basis-controls">
+                      <button className="icon-button" aria-label={`Flytt ${routine.title} opp`} disabled={index === 0} onClick={() => onMoveRoutine(routine.id, -1)}><ArrowUp size={16} /></button>
+                      <button className="icon-button" aria-label={`Flytt ${routine.title} ned`} disabled={index === family.routines.length - 1} onClick={() => onMoveRoutine(routine.id, 1)}><ArrowDown size={16} /></button>
                       <button className="icon-button" aria-label={`Rediger ${routine.title}`} onClick={() => onEditRoutine(routine)}><Pencil size={16} /></button>
                       <button className="icon-button danger-icon" aria-label={`Fjern ${routine.title} helt`} onClick={() => onRemoveRoutine(routine.id, "all")}><Trash2 size={17} /></button>
                     </div>

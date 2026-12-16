@@ -61,6 +61,10 @@ button:focus-visible, input:focus-visible, select:focus-visible { outline: 3px s
 .child-account-copy strong { font-size: 12px; }
 .child-account-copy small { overflow: hidden; color: var(--muted); font-size: 10px; text-overflow: ellipsis; }
 .child-account-row .button { min-height: 36px; padding: 0 11px; }
+.parent-profile-row { min-height: 64px; padding: 12px 16px; display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.parent-profile-row > div { min-width: 0; display: flex; flex-direction: column; gap: 4px; }
+.parent-profile-row strong { font-size: 12px; }
+.parent-profile-row small { color: var(--muted); font-size: 10px; }
 .account-unlinked { color: var(--muted); font-size: 10px; }
 .child-login-qr { display: flex; flex-direction: column; align-items: center; gap: 16px; }
 .child-login-qr svg { max-width: 100%; height: auto; }
@@ -116,6 +120,7 @@ button:focus-visible, input:focus-visible, select:focus-visible { outline: 3px s
 .full-button { width: 100%; }
 .mini-progress { padding: 20px; }
 .mini-progress-heading { display: flex; align-items: center; gap: 8px; color: var(--accent); font-size: 11px; font-weight: 700; }
+.collected-stars { display: flex; align-items: center; gap: 5px; margin-top: 12px; color: #a17b2e; font-size: 11px; font-weight: 700; }
 .mini-progress > strong { display: block; margin: 14px 0 12px; font: 800 24px Manrope, sans-serif; letter-spacing: -.6px; }
 .mini-progress > strong small { font: 600 11px "DM Sans", sans-serif; letter-spacing: 0; color: var(--muted); }
 .progress-track { height: 7px; overflow: hidden; border-radius: 8px; background: #edf0e9; }
@@ -198,6 +203,7 @@ button:focus-visible, input:focus-visible, select:focus-visible { outline: 3px s
 .status-description { min-height: 17px; margin: 0; font-size: 10px; color: var(--muted); }
 .status-bottom { display: flex; align-items: center; justify-content: space-between; margin-top: 15px; padding-top: 11px; border-top: 1px solid rgba(224,231,222,.8); }
 .status-bottom > span { display: flex; align-items: center; gap: 5px; color: var(--accent-dark); font-size: 11px; font-weight: 700; }
+.status-bottom > .status-stars { color: #a17b2e; }
 .status-bottom button { border: 0; background: none; color: var(--muted); display: inline-flex; align-items: center; gap: 3px; font-size: 10px; font-weight: 600; }
 .parent-columns { display: grid; grid-template-columns: .8fr 1.2fr; gap: 15px; margin-top: 18px; align-items: stretch; }
 .parent-panel { padding: 20px; min-width: 0; }
@@ -228,6 +234,10 @@ button:focus-visible, input:focus-visible, select:focus-visible { outline: 3px s
 .history-task-copy small { color: var(--muted); font-size: 10px; }
 .rejected-task-price { color: #a44e4e; font-size: 10px; font-weight: 700; white-space: nowrap; }
 .rejected-history-task .button { min-height: 35px; padding: 0 10px; font-size: 10px; white-space: nowrap; }
+.rejected-history-task { display: grid; grid-template-columns: 34px minmax(0, 1fr) auto auto; gap: 8px; padding: 10px 12px; }
+.rejected-history-task .history-task-copy strong { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.rejected-by { color: var(--muted); font-weight: 500; }
+.rejected-history-task .button { min-height: 34px; padding: 0 9px; }
 .payout-history-card { overflow: hidden; }
 .payout-history-card summary { min-height: 68px; padding: 12px 15px; display: flex; align-items: center; gap: 11px; cursor: pointer; list-style: none; }
 .payout-history-card summary::-webkit-details-marker { display: none; }
@@ -247,6 +257,7 @@ button:focus-visible, input:focus-visible, select:focus-visible { outline: 3px s
 .basis-manage-row > strong { font-size: 11px; flex: 1; }
 .basis-days { color: var(--muted); font-size: 9px; }
 .basis-controls { display: flex; align-items: center; gap: 3px; }
+.basis-controls .icon-button:disabled { opacity: .35; cursor: not-allowed; }
 .basis-controls select { max-width: 105px; height: 30px; border: 1px solid var(--line); border-radius: 8px; background: #fff; color: #77827a; font-size: 9px; }
 .icon-button { width: 35px; height: 35px; display: grid; place-items: center; border: 0; border-radius: 10px; background: transparent; color: #8b948e; }
 .icon-button:hover { background: #f2f4ef; }
@@ -378,9 +389,12 @@ button:focus-visible, input:focus-visible, select:focus-visible { outline: 3px s
   .activity-heading-actions > svg { width: 17px; height: 17px; }
   .history-task { gap: 8px; padding: 10px; }
   .history-task-copy small { font-size: 9px; }
-  .rejected-history-task { flex-wrap: wrap; }
-  .rejected-history-task .history-task-copy { flex-basis: calc(100% - 55px); }
-  .rejected-history-task .button { margin-left: auto; }
+  .rejected-history-task { grid-template-columns: 34px minmax(0, 1fr) auto auto; flex-wrap: nowrap; gap: 6px; padding: 9px; }
+  .rejected-history-task .history-task-copy { flex-basis: auto; }
+  .rejected-history-task .button { margin-left: 0; padding: 0 7px; font-size: 9px; }
+  .rejected-history-task .rejected-task-price { font-size: 9px; }
+  .parent-profile-row { padding: 10px; }
+  .parent-profile-row .button { min-height: 35px; padding: 0 9px; font-size: 10px; }
   .payout-history-card summary { gap: 8px; padding: 11px; }
   .payout-summary-copy small { font-size: 9px; }
   .payout-task-list { padding: 0 11px 9px 53px; }
