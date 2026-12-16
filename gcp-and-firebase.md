@@ -203,7 +203,8 @@ for role in \
   roles/artifactregistry.admin \
   roles/serviceusage.serviceUsageConsumer \
   roles/firebasehosting.admin \
-  roles/firebaserules.admin
+  roles/firebaserules.admin \
+  roles/firebasestorage.viewer
 do
   gcloud projects add-iam-policy-binding "$PROJECT_ID" \
     --member="serviceAccount:$DEPLOY_SA" \
@@ -221,8 +222,46 @@ gcloud iam service-accounts add-iam-policy-binding \
   --role="roles/iam.serviceAccountUser"
 ```
 
-Dette gir GitHub-deploykontoen deploy-tilgang i prosjektet, men ikke tilgang til
-å lese eller endre familiens Firestore-data eller Storage-objekter. Begrens
+Firebase CLI krever i tillegg `ActAs` på App Engine-standardtjenestekontoen
+`husvenn-d4276@appspot.gserviceaccount.com`, også når funksjonen bruker
+runtime-kontoen ovenfor. Gi den samme, avgrensede rollen på akkurat denne
+tjenestekontoen:
+
+```sh
+gcloud iam service-accounts add-iam-policy-binding \
+  husvenn-d4276@appspot.gserviceaccount.com \
+  --project="$PROJECT_ID" \
+  --member="serviceAccount:$DEPLOY_SA" \
+  --role="roles/iam.serviceAccountUser"
+```
+
+Kjør denne IAM-endringen som en prosjektadministrator/Owner, ikke fra GitHub
+Actions. En tidligere `Service Account User`-tildeling til deployerens
+Google-konto (`tysseng@gmail.com`) eller på `husvenn-runtime` gir ikke GitHub
+identiteten `ActAs` på `husvenn-d4276@appspot.gserviceaccount.com`.
+
+Firebase CLI trenger også `storage.buckets.get` på selve Storage-bucketen for å
+finne standardbucketen. Dette er satt opp med en egendefinert rolle som bare
+inneholder denne rettigheten, avgrenset til appens bucket:
+
+```sh
+gcloud iam roles create githubDeployBucketMetadata \
+  --project="$PROJECT_ID" \
+  --title="GitHub deploy bucket metadata reader" \
+  --permissions=storage.buckets.get \
+  --stage=GA
+gcloud storage buckets add-iam-policy-binding \
+  gs://husvenn-d4276.firebasestorage.app \
+  --member="serviceAccount:$DEPLOY_SA" \
+  --role="projects/$PROJECT_ID/roles/githubDeployBucketMetadata"
+```
+
+Disse kommandoene trengs bare hvis rollen og tildelingen ikke allerede finnes.
+Det kan ta litt tid før en ny rolle kan tildeles.
+
+Deploykontoen har ikke direkte IAM-tilgang til å lese eller endre familiens
+Firestore-data eller Storage-objekter. Den kan likevel deploye kode som kjører
+som runtime-kontoen, og må derfor behandles som sensitiv tilgang. Begrens
 leverandøren til dette repoet og `main`; ikke fjern
 `--attribute-condition` eller utvid den til pull requests.
 

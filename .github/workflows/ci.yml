@@ -56,29 +56,12 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: 22
+          cache: npm
+      - run: npm ci
       - uses: google-github-actions/auth@v2
-        id: auth
         with:
           workload_identity_provider: projects/262831309332/locations/global/workloadIdentityPools/github-actions/providers/github
           service_account: github-deploy@husvenn-d4276.iam.gserviceaccount.com
-          token_format: access_token
-      - name: Diagnose Firebase default bucket
-        env:
-          ACCESS_TOKEN: ${{ steps.auth.outputs.access_token }}
-        run: |
-          for url in \
-            https://firebase.googleapis.com/v1beta1/projects/husvenn-d4276 \
-            https://firebasestorage.googleapis.com/v1alpha/projects/husvenn-d4276/buckets \
-            https://storage.googleapis.com/storage/v1/b/husvenn-d4276.firebasestorage.app
-          do
-            echo "Checking $url"
-            curl --silent --show-error -w '\nHTTP %{http_code}\n' \
-              -H "Authorization: Bearer $ACCESS_TOKEN" "$url"
-          done
-          echo "Checking Firebase default bucket"
-          curl --silent --show-error --fail-with-body -w '\nHTTP %{http_code}\n' \
-            -H "Authorization: Bearer $ACCESS_TOKEN" \
-            https://firebasestorage.googleapis.com/v1alpha/projects/husvenn-d4276/defaultBucket
       - name: Install Firebase CLI
         run: npm install --global firebase-tools@15.39.0
       - name: Configure function parameters
