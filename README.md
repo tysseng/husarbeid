@@ -2,6 +2,9 @@
 
 En mobilvennlig husarbeid-app for familier. Frontend og Firebase-backend ligger i hver sin mappe (`frontend/` og `backend/`). Appen kan installeres på iPhone/iPad fra Safari og krever Firebase-innlogging og backend.
 
+Appen ligger på [husvenn-d4276.web.app](https://husvenn-d4276.web.app/).
+[GitHub Pages](https://tysseng.github.io/husvenn/) videresender dit.
+
 ## Funksjoner
 
 - Barn registrerer oppgaver og ser opptjening for gjeldende periode.

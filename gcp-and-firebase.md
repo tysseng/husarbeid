@@ -188,10 +188,10 @@ gcloud iam workload-identity-pools providers create-oidc "$PROVIDER_ID" \
   --workload-identity-pool="$POOL_ID" \
   --issuer-uri="https://token.actions.githubusercontent.com" \
   --attribute-mapping="google.subject=assertion.sub,attribute.repository=assertion.repository,attribute.ref=assertion.ref" \
-  --attribute-condition="assertion.repository == 'tysseng/husarbeid' && assertion.ref == 'refs/heads/main'"
+  --attribute-condition="assertion.repository == 'tysseng/husvenn' && assertion.ref == 'refs/heads/main'"
 gcloud iam service-accounts add-iam-policy-binding "$DEPLOY_SA" \
   --role="roles/iam.workloadIdentityUser" \
-  --member="principalSet://iam.googleapis.com/projects/$PROJECT_NUMBER/locations/global/workloadIdentityPools/$POOL_ID/attribute.repository/tysseng/husarbeid"
+  --member="principalSet://iam.googleapis.com/projects/$PROJECT_NUMBER/locations/global/workloadIdentityPools/$POOL_ID/attribute.repository/tysseng/husvenn"
 ```
 
 Gi deploy-tjenestekontoen prosjektroller for funksjon, Hosting og regler:
@@ -285,7 +285,7 @@ leverandøren til dette repoet og `main`; ikke fjern
 
 ### 2. Legg Firebase web API-nøkkelen i GitHub
 
-I GitHub åpner du repoet `tysseng/husarbeid` → **Settings → Secrets and variables
+I GitHub åpner du repoet `tysseng/husvenn` → **Settings → Secrets and variables
 → Actions → Variables → New repository variable**. Opprett:
 
 | Name | Value |
