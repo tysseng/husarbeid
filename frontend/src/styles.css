@@ -56,6 +56,7 @@ button:focus-visible, input:focus-visible, select:focus-visible { outline: 3px s
 .child-account-list { padding: 8px 18px; }
 .child-account-row { min-height: 68px; display: flex; align-items: center; gap: 12px; border-bottom: 1px solid #f0f1ed; }
 .child-account-row:last-child { border-bottom: 0; }
+.child-account-info { min-width: 0; flex: 1; display: flex; align-items: center; gap: 12px; }
 .child-account-copy { min-width: 0; flex: 1; display: flex; flex-direction: column; gap: 4px; }
 .child-account-copy strong { font-size: 12px; }
 .child-account-copy small { overflow: hidden; color: var(--muted); font-size: 10px; text-overflow: ellipsis; }
@@ -309,7 +310,7 @@ button:focus-visible, input:focus-visible, select:focus-visible { outline: 3px s
   .parent-section { margin-top: 26px; }
   .section-caption { display: none; }
   .child-account-row { flex-wrap: wrap; padding: 9px 0; }
-  .child-account-row .child-account-copy { flex-basis: calc(100% - 58px); }
+  .child-account-row .child-account-info { flex-basis: 100%; }
   .child-account-row .button { flex: 1; }
   .family-sharing-grid { grid-template-columns: 1fr; }
   .children-grid { grid-template-columns: 1fr 1fr; gap: 9px; }

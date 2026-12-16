@@ -1,0 +1,223 @@
+import {
+  ArrowDownLeft,
+  CalendarDays,
+  Camera,
+  Check,
+  ChevronDown,
+  ChevronLeft,
+  ChevronRight,
+  Coins,
+  Sparkles,
+  Trophy,
+} from "lucide-react";
+import { cloudEnabled, uploadCompletionImage } from "./cloud";
+import { dateFromKey, dateKey, formatMoney, resizeImage, shiftDate } from "./appUtils";
+import { getRecurrenceWindow, isChoreAvailable, recurrenceLabel, formatChoreDate } from "./choreSchedule";
+import type { Chore, FamilyState, Routine } from "./types";
+import { Avatar, Button, Card, EmptyState } from "./ui";
+
+interface ChildViewProps {
+  family: FamilyState;
+  child: FamilyState["children"][number] | undefined;
+  isChildAccount: boolean;
+  earned: number;
+  unpaid: number;
+  todayRoutines: Routine[];
+  doneRoutineIds: Set<string>;
+  completions: FamilyState["completions"];
+  selectedDate: string;
+  onSelectedDateChange: (date: string) => void;
+  onSelectChild: (id: string) => void;
+  onComplete: (chore: Chore, photoUrl?: string, completionId?: string) => void;
+  onToggleRoutine: (routine: Routine) => void;
+  onError: (message: string) => void;
+}
+
+export function ChildView({
+  family,
+  child,
+  isChildAccount,
+  earned,
+  unpaid,
+  todayRoutines,
+  doneRoutineIds,
+  completions,
+  selectedDate,
+  onSelectedDateChange,
+  onSelectChild,
+  onComplete,
+  onToggleRoutine,
+  onError,
+}: ChildViewProps) {
+  const completedCount = completions.filter(
+    (item) =>
+      item.childId === child?.id
+      && item.status !== "rejected"
+      && dateKey(new Date(item.completedAt)) === selectedDate,
+  ).length + doneRoutineIds.size;
+  const selectedDay = dateFromKey(selectedDate);
+  const weekdayName = new Intl.DateTimeFormat("nb-NO", { weekday: "long" }).format(selectedDay);
+  const dateName = new Intl.DateTimeFormat("nb-NO", { day: "numeric", month: "long" }).format(selectedDay);
+  const isToday = selectedDate === dateKey();
+  const isFutureDate = selectedDate > dateKey();
+  const sectionTitle = isToday ? "Dagens oppgaver" : `Oppgaver for ${weekdayName.toLowerCase()}`;
+  const availableChores = family.chores.filter((chore) =>
+    !chore.archived
+    && isChoreAvailable(chore, child?.id, family.completions, selectedDate, family.periodStartedAt),
+  );
+
+  if (!child) return <div className="empty-page"><EmptyState icon="👋" title="Velkommen til Husvenn!" detail="En forelder kan legge til barna i Foreldre-fanen." /></div>;
+
+  return (
+    <>
+      <div className="child-greeting">
+        <div className="child-select-wrap">
+          <Avatar emoji={child.emoji} color={child.color} />
+          <div className="child-select-block">
+            <span className="eyebrow">Hei,</span>
+            {isChildAccount ? (
+              <strong className="child-account-name">{child.name}</strong>
+            ) : (
+              <label className="child-select">
+                <select value={child.id} onChange={(event) => onSelectChild(event.target.value)} aria-label="Velg barn">
+                  {family.children.map((item) => <option value={item.id} key={item.id}>{item.name}</option>)}
+                </select>
+                <ChevronDown size={17} />
+              </label>
+            )}
+          </div>
+        </div>
+        <div className="day-navigation" aria-label="Naviger mellom dager">
+          <button className="day-nav-button" type="button" onClick={() => onSelectedDateChange(shiftDate(selectedDate, -1))} aria-label="Forrige dag">
+            <ChevronLeft size={18} />
+            <span>Forrige dag</span>
+          </button>
+          <button className={`selected-day ${isToday ? "is-today" : ""}`} type="button" onClick={() => isToday ? undefined : onSelectedDateChange(dateKey())} aria-label={isToday ? "I dag" : "Gå til i dag"}>
+            {isToday && <span className="today-label">I dag</span>}
+            <strong>{weekdayName}</strong>
+            <small>{dateName}</small>
+          </button>
+          <button className="day-nav-button" type="button" onClick={() => onSelectedDateChange(shiftDate(selectedDate, 1))} aria-label="Neste dag">
+            <span>Neste dag</span>
+            <ChevronRight size={18} />
+          </button>
+        </div>
+      </div>
+
+      <div className="child-layout">
+        <div className="child-main-column">
+          <Card className="money-card">
+            <div className="money-orbit"><Coins size={27} /></div>
+            <div className="money-copy">
+              <span className="eyebrow">Du har tjent</span>
+              <strong>{formatMoney(earned)}</strong>
+              <span className="money-pending"><span className="pending-dot" /> {formatMoney(unpaid)} venter på utbetaling</span>
+            </div>
+            <Sparkles className="money-sparkle" size={22} />
+          </Card>
+
+          <section className="section-block">
+            <div className="section-heading">
+              <div><span className="eyebrow">En god start og slutt på dagen</span><h1>Basisoppgaver</h1></div>
+              <span className="count-badge">{doneRoutineIds.size}/{todayRoutines.length}</span>
+            </div>
+            <div className="routine-progress">
+              <div className="progress-track"><span style={{ width: `${todayRoutines.length ? doneRoutineIds.size / todayRoutines.length * 100 : 0}%` }} /></div>
+              <span>{todayRoutines.length && doneRoutineIds.size === todayRoutines.length ? "Du klarte alt i dag! ✨" : `${todayRoutines.length - doneRoutineIds.size} småting igjen`}</span>
+            </div>
+            <div className="routine-list">
+              {todayRoutines.length ? todayRoutines.map((routine, index) => (
+                <button className={`routine-card ${doneRoutineIds.has(routine.id) ? "done" : ""}`} key={routine.id} disabled={isFutureDate} onClick={() => onToggleRoutine(routine)}>
+                  <span className={`routine-check ${doneRoutineIds.has(routine.id) ? "checked" : ""}`}>{doneRoutineIds.has(routine.id) && <Check size={18} />}</span>
+                  <span className="routine-title">{routine.title}</span><span className="routine-emoji">{["🧥", "🎒", "🍎", "🍽️", "👟"][index % 5]}</span>
+                </button>
+              )) : <EmptyState icon="🌈" title="Fridag!" detail="Ingen basisoppgaver for i dag." />}
+            </div>
+          </section>
+
+          <section className="section-block">
+            <div className="section-heading">
+              <div><span className="eyebrow">Små steg, stor forskjell</span><h1>{sectionTitle}</h1></div>
+              <span className="count-badge">{availableChores.length}</span>
+            </div>
+            <div className="chore-list">
+              {availableChores.filter((chore) => chore.schedule !== "always").length ? availableChores.filter((chore) => chore.schedule !== "always").map((chore) => (
+                <ChoreCard key={chore.id} chore={chore} childId={child.id} disabled={isFutureDate} onComplete={onComplete} onError={onError} />
+              )) : <EmptyState icon="🎉" title="Alt er gjort!" detail="Du er helt rå. Kom tilbake litt senere." />}
+            </div>
+            {availableChores.some((chore) => chore.schedule === "always") && (
+              <div className="always-section">
+                <div className="section-heading"><div><span className="eyebrow">Når du vil</span><h2>Oppgaver som alltid kan gjøres</h2></div></div>
+                <div className="chore-list">
+                  {availableChores.filter((chore) => chore.schedule === "always").map((chore) => (
+                    <ChoreCard key={chore.id} chore={chore} childId={child.id} disabled={isFutureDate} onComplete={onComplete} onError={onError} />
+                  ))}
+                </div>
+              </div>
+            )}
+          </section>
+        </div>
+
+        <aside className="child-side-column">
+          <Card className="mini-progress">
+            <div className="mini-progress-heading"><Trophy size={18} /><span>Fin innsats i dag</span></div>
+            <strong>{completedCount} <small>{completedCount === 1 ? "oppgave" : "oppgaver"} unnagjort</small></strong>
+            <div className="progress-track"><span style={{ width: `${Math.min(completedCount * 25, 100)}%` }} /></div>
+            <p>Hver lille innsats teller 🌱</p>
+          </Card>
+          <Card className="tip-card"><span>💡</span><div><strong>Dagens påminnelse</strong><p>Det er lov å be om hjelp hvis en oppgave føles vanskelig.</p></div></Card>
+        </aside>
+      </div>
+    </>
+  );
+}
+
+function ChoreCard({
+  chore,
+  childId,
+  disabled,
+  onComplete,
+  onError,
+}: {
+  chore: Chore;
+  childId: string;
+  disabled: boolean;
+  onComplete: (chore: Chore, photoUrl?: string, completionId?: string) => void;
+  onError: (message: string) => void;
+}) {
+  const recurrence = recurrenceLabel(chore);
+  const dueDate = chore.repeatEveryWeeks
+    ? getRecurrenceWindow(chore, dateKey())?.dueDate
+    : chore.dueDate;
+  return (
+    <Card className="chore-card">
+      {chore.aiImageUrl ? <img className="chore-image" src={chore.aiImageUrl} alt="" /> : <span className="chore-illustration">{chore.icon}</span>}
+      <div className="chore-details">
+        <div className="chore-title-row"><h2>{chore.title}</h2><span className="price-tag">{formatMoney(chore.price)}</span></div>
+        {chore.description && <p>{chore.description}</p>}
+        <div className="chore-meta">
+          {chore.repeatable && <span className="meta-pill"><ArrowDownLeft size={13} /> Kan gjentas</span>}
+          {recurrence && <span className="meta-pill"><ArrowDownLeft size={13} /> {recurrence}</span>}
+          {dueDate && <span className="meta-pill"><CalendarDays size={13} /> Frist {formatChoreDate(dueDate)}</span>}
+          {chore.onlyOnDueDay && <span className="meta-pill">Kun fristdagen</span>}
+        </div>
+        {chore.requiresPhoto ? (
+          <label className="done-button photo-upload-button">
+            <Camera size={16} /> Ta eller legg ved bilde
+            <input type="file" accept="image/*" capture="environment" disabled={disabled} onChange={(event) => {
+              const file = event.target.files?.[0];
+              if (!file) return;
+              const completionId = crypto.randomUUID();
+              void resizeImage(file)
+                .then((dataUrl) => cloudEnabled ? uploadCompletionImage(dataUrl, completionId, childId) : dataUrl)
+                .then((photoUrl) => onComplete(chore, photoUrl, completionId))
+                .catch((error: unknown) => onError(error instanceof Error ? error.message : "Bildet kunne ikke lastes opp."));
+            }} />
+          </label>
+        ) : (
+          <Button className="done-button" disabled={disabled} onClick={() => onComplete(chore)}><Check size={16} /> Jeg har gjort den!</Button>
+        )}
+      </div>
+    </Card>
+  );
+}
