@@ -5,6 +5,27 @@ export interface RecurrenceWindow {
   dueDate: string;
 }
 
+export function sortChoresByPriority(chores: Chore[]): Chore[] {
+  function priority(chore: Chore): number {
+    if (chore.repeatable) return 3;
+    if (chore.repeatEveryWeeks && chore.dueWeekday) return 0;
+    if (chore.dueDate) return 1;
+    return 2;
+  }
+
+  return chores
+    .map((chore, index) => ({ chore, index }))
+    .sort((a, b) => {
+      const priorityDifference = priority(a.chore) - priority(b.chore);
+      if (priorityDifference !== 0) return priorityDifference;
+      if (priority(a.chore) === 1 && a.chore.dueDate !== b.chore.dueDate) {
+        return (a.chore.dueDate ?? "").localeCompare(b.chore.dueDate ?? "");
+      }
+      return a.index - b.index;
+    })
+    .map(({ chore }) => chore);
+}
+
 function dayNumber(date: string): number | undefined {
   const [year, month, day] = date.split("-").map(Number);
   if (!year || !month || !day) return undefined;

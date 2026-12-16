@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { getRecurrenceWindow, isChoreAvailable, recurrenceLabel } from "../src/choreSchedule.ts";
+import { getRecurrenceWindow, isChoreAvailable, recurrenceLabel, sortChoresByPriority } from "../src/choreSchedule.ts";
 
 const chore = {
   id: "chore",
@@ -61,4 +61,19 @@ test("non-recurring completions and assignments continue to be respected", () =>
   assert.equal(available(chore, "2026-12-14", [completion("2026-12-13")]), false);
   assert.equal(available({ ...chore, assignedChildIds: ["other"] }, "2026-12-14"), false);
   assert.equal(available({ ...chore, dueDate: "2026-12-13" }, "2026-12-14"), false);
+});
+
+test("chores are ordered by fixed weekday, deadline, then repeatability", () => {
+  const chores = [
+    { ...chore, id: "repeatable", repeatable: true, dueDate: "2026-12-15" },
+    { ...chore, id: "later-deadline", dueDate: "2026-12-20" },
+    { ...chore, id: "no-deadline" },
+    { ...chore, id: "fixed-weekday", repeatEveryWeeks: 1, dueWeekday: 3 },
+    { ...chore, id: "earlier-deadline", dueDate: "2026-12-16" },
+  ];
+
+  assert.deepEqual(
+    sortChoresByPriority(chores).map(({ id }) => id),
+    ["fixed-weekday", "earlier-deadline", "later-deadline", "no-deadline", "repeatable"],
+  );
 });

@@ -14,7 +14,7 @@ import {
 } from "lucide-react";
 import { cloudEnabled, uploadCompletionImage } from "./cloud";
 import { dateFromKey, dateKey, formatMoney, getPerfectRoutineDays, resizeImage, shiftDate } from "./appUtils";
-import { getRecurrenceWindow, isChoreAvailable, recurrenceLabel, formatChoreDate } from "./choreSchedule";
+import { getRecurrenceWindow, isChoreAvailable, recurrenceLabel, formatChoreDate, sortChoresByPriority } from "./choreSchedule";
 import type { Chore, FamilyState, Routine } from "./types";
 import { Avatar, Button, Card, EmptyState } from "./ui";
 
@@ -83,10 +83,10 @@ export function ChildView({
   const isToday = selectedDate === dateKey();
   const isFutureDate = selectedDate > dateKey();
   const sectionTitle = isToday ? "Dagens oppgaver" : `Oppgaver for ${weekdayName.toLowerCase()}`;
-  const availableChores = family.chores.filter((chore) =>
+  const availableChores = sortChoresByPriority(family.chores.filter((chore) =>
     !chore.archived
     && isChoreAvailable(chore, child?.id, family.completions, selectedDate, family.periodStartedAt),
-  );
+  ));
 
   useEffect(() => () => window.clearTimeout(confettiTimer.current), []);
 
