@@ -2,7 +2,6 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   Bell,
   Check,
-  ClipboardList,
   Copy,
   History,
   House,
@@ -11,6 +10,7 @@ import {
   Pencil,
   Plus,
   Settings2,
+  Smile,
   UserPlus,
   Users,
   X,
@@ -39,7 +39,7 @@ import {
   type AccountInfo,
 } from "./cloud";
 import { isChoreAvailable } from "./choreSchedule";
-import { emptyChoreForm, emptyFamily, themes, weekdays, type ChoreForm, type Dialog, type Role, type View } from "./appData";
+import { emptyChoreForm, emptyFamily, themes, weekdays, type ChoreForm, type Dialog, type View } from "./appData";
 import { dateFromKey, dateKey, enableNotifications } from "./appUtils";
 import { ParentView } from "./ParentView";
 import { HistoryView } from "./HistoryView";
@@ -600,10 +600,6 @@ function App() {
     setDialog(null);
   }
 
-  function switchRole(nextRole: Role) {
-    setView(nextRole);
-  }
-
   const signOut = () => void signOutUser().catch((error: unknown) =>
     notify(error instanceof Error ? error.message : "Kunne ikke logge ut."));
 
@@ -676,12 +672,6 @@ function App() {
           <button className="sync-chip" onClick={signOut} title="Logg ut" aria-label="Logg ut">
             <LogOut size={15} /><span>Logg ut</span>
           </button>
-          {account?.role !== "child" && (
-            <div className="role-switch" aria-label="Velg visning">
-              <button className={activeTab === "child" ? "selected" : ""} onClick={() => switchRole("child")}>Barn</button>
-              <button className={activeTab !== "child" ? "selected" : ""} onClick={() => switchRole("parent")}>Forelder</button>
-            </div>
-          )}
         </div>
       </header>
 
@@ -779,7 +769,7 @@ function App() {
 
       {account?.role !== "child" && <nav className="bottom-nav" aria-label="Hovedmeny">
         <button className={activeTab === "child" ? "active" : ""} aria-current={activeTab === "child" ? "page" : undefined} onClick={() => onNav("child")}>
-          <ClipboardList size={20} /><span>Oppgaver</span>
+          <Smile size={20} /><span>Barn</span>
         </button>
         <button className={activeTab === "parent" ? "active" : ""} aria-current={activeTab === "parent" ? "page" : undefined} onClick={() => onNav("parent")}>
           <Settings2 size={20} /><span>Foreldre</span>
