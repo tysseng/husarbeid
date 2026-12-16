@@ -12,6 +12,7 @@ interface UserAdminViewProps {
   onJoinFamily: () => void;
   onCreateChildAccount: (child: FamilyState["children"][number]) => void;
   accountActionPending: boolean;
+  joinBlockedReason?: string;
 }
 
 export function UserAdminView({
@@ -24,6 +25,7 @@ export function UserAdminView({
   onJoinFamily,
   onCreateChildAccount,
   accountActionPending,
+  joinBlockedReason,
 }: UserAdminViewProps) {
   return (
     <>
@@ -68,7 +70,8 @@ export function UserAdminView({
           <Card className="family-sharing-card">
             <h3>Bli med i en familie</h3>
             <p>Har du fått en invitasjonskode? Bruk den for å bli med i familien.</p>
-            <Button variant="soft" onClick={onJoinFamily}>Jeg har en kode</Button>
+            {joinBlockedReason && <p id="join-blocked-reason">{joinBlockedReason}</p>}
+            <Button variant="soft" disabled={accountActionPending || Boolean(joinBlockedReason)} aria-describedby={joinBlockedReason ? "join-blocked-reason" : undefined} onClick={onJoinFamily}>Jeg har en kode</Button>
           </Card>
         </div>
       </section>

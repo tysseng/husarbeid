@@ -167,10 +167,10 @@ button:focus-visible, input:focus-visible, select:focus-visible { outline: 3px s
 .routine-title { flex: 1; font-size: 13px; font-weight: 600; }
 .routine-emoji { font-size: 21px; }
 .confetti-burst { position: fixed; z-index: 35; inset: 0; overflow: hidden; pointer-events: none; }
-.confetti-piece { position: absolute; top: -14px; width: 9px; height: 13px; border-radius: 2px; opacity: 0; animation: confetti-fall 1.65s ease-in forwards; }
-@keyframes confetti-fall {
-  8% { opacity: 1; }
-  100% { opacity: 0; transform: translate3d(var(--confetti-drift), 110vh, 0) rotate(var(--confetti-spin)); }
+.confetti-piece { position: absolute; width: 9px; height: 13px; border-radius: 2px; opacity: 0; animation: confetti-burst 1s cubic-bezier(.15,.7,.35,1) forwards; }
+@keyframes confetti-burst {
+  10% { opacity: 1; }
+  100% { opacity: 0; transform: translate3d(var(--confetti-x), var(--confetti-y), 0) rotate(var(--confetti-spin)); }
 }
 
 .parent-heading { display: flex; justify-content: space-between; align-items: center; }
@@ -295,11 +295,16 @@ button:focus-visible, input:focus-visible, select:focus-visible { outline: 3px s
   .child-greeting { margin: 0 0 20px; }
   .avatar { width: 48px; height: 48px; border-radius: 17px; font-size: 22px; }
   .child-select select { font-size: 23px; }
-  .child-greeting { flex-wrap: wrap; align-items: flex-start; row-gap: 12px; }
-  .day-navigation { width: 100%; grid-template-columns: 38px minmax(112px, 1fr) 38px; gap: 5px; }
-  .day-nav-button { width: 38px; min-height: 54px; padding: 0; justify-content: center; }
+  .child-greeting { display: grid; grid-template-columns: minmax(0, 1fr) minmax(130px, 190px); gap: 8px; }
+  .child-select-wrap { min-width: 0; gap: 8px; }
+  .child-select-block { min-width: 0; }
+  .child-select { max-width: 100%; }
+  .child-select select { width: 100%; max-width: 100%; font-size: 19px; text-overflow: ellipsis; }
+  .child-account-name { overflow: hidden; font-size: 19px; text-overflow: ellipsis; white-space: nowrap; }
+  .day-navigation { width: 100%; grid-template-columns: 30px minmax(0, 1fr) 30px; gap: 4px; }
+  .day-nav-button { width: 30px; min-height: 50px; padding: 0; justify-content: center; }
   .day-nav-button span { display: none; }
-  .selected-day { min-height: 54px; padding: 4px 6px; }
+  .selected-day { min-width: 0; min-height: 50px; padding: 4px 3px; }
   .money-card { min-height: 123px; padding: 18px; gap: 13px; border-radius: 18px; }
   .money-orbit { width: 51px; height: 51px; border-radius: 17px; }
   .money-copy strong { font-size: 29px; }
@@ -357,5 +362,5 @@ button:focus-visible, input:focus-visible, select:focus-visible { outline: 3px s
 
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { scroll-behavior: auto !important; transition-duration: .01ms !important; }
-  .confetti-piece { animation: none; }
+  .confetti-piece { display: none; }
 }

@@ -571,7 +571,9 @@ function App() {
               <>
                 <p role="alert">Kunne ikke hente familien: {cloudError}</p>
                 <Button onClick={() => setLoadAttempt((attempt) => attempt + 1)}>Prøv igjen</Button>
-                <button className="sync-chip" onClick={() => void signOutParent().catch((error: unknown) => notify(error instanceof Error ? error.message : "Kunne ikke logge ut."))}>Logg ut</button>
+                {account?.role !== "child" && (
+                  <button className="sync-chip" onClick={() => void signOutParent().catch((error: unknown) => notify(error instanceof Error ? error.message : "Kunne ikke logge ut."))}>Logg ut</button>
+                )}
               </>
             ) : (
               <p>Henter familien din …</p>
@@ -594,9 +596,15 @@ function App() {
           <button className="sync-chip" title="Slå på pushvarsler" onClick={() => void enableNotifications().catch((error: unknown) => notify(error instanceof Error ? error.message : "Kunne ikke slå på varsler."))}>
             <Bell size={15} /><span>Varsler</span>
           </button>
-          <button className="sync-chip" onClick={() => void signOutParent().catch((error: unknown) => notify(error instanceof Error ? error.message : "Kunne ikke logge ut."))} title="Logg ut">
-            <Cloud size={15} /> <span>{account?.role === "child" ? selectedChild?.name ?? "Innlogget" : user.displayName?.split(" ")[0] ?? "Innlogget"}</span><LogOut size={14} />
-          </button>
+          {account?.role === "child" ? (
+            <div className="sync-chip" aria-label="Innlogget barn">
+              <Cloud size={15} /> <span>{selectedChild?.name ?? "Innlogget"}</span>
+            </div>
+          ) : (
+            <button className="sync-chip" onClick={() => void signOutParent().catch((error: unknown) => notify(error instanceof Error ? error.message : "Kunne ikke logge ut."))} title="Logg ut">
+              <Cloud size={15} /> <span>{user.displayName?.split(" ")[0] ?? "Innlogget"}</span><LogOut size={14} />
+            </button>
+          )}
           {account?.role !== "child" && (
             <div className="role-switch" aria-label="Velg visning">
               <button className={activeTab === "child" ? "selected" : ""} onClick={() => switchRole("child")}>Barn</button>
@@ -672,6 +680,13 @@ function App() {
               setDialog("child");
             }}
             accountActionPending={accountActionPending}
+            joinBlockedReason={
+              account?.familyUid && account.familyUid !== user?.uid
+                ? "Kontoen er allerede koblet til en familie. Frakobling er ikke tilgjengelig ennå."
+                : [family.children, family.chores, family.completions, family.routines, family.routineChecks].some((items) => items.length > 0)
+                  ? "Kontoen har allerede familiedata. Frakobling og sletting av familiedata er ikke tilgjengelig ennå."
+                  : undefined
+            }
           />
         )}
       </main>

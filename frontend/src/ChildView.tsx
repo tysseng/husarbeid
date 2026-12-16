@@ -51,6 +51,7 @@ export function ChildView({
   onError,
 }: ChildViewProps) {
   const [confettiBurst, setConfettiBurst] = useState(0);
+  const [confettiOrigin, setConfettiOrigin] = useState({ x: 0, y: 0 });
   const confettiTimer = useRef<number | undefined>(undefined);
   const completedCompletions = completions.filter(
     (item) =>
@@ -85,20 +86,22 @@ export function ChildView({
 
   useEffect(() => () => window.clearTimeout(confettiTimer.current), []);
 
-  function celebrate() {
+  function celebrate(target: HTMLElement) {
+    const bounds = target.getBoundingClientRect();
+    setConfettiOrigin({ x: bounds.left + bounds.width / 2, y: bounds.top + bounds.height / 2 });
     setConfettiBurst((burst) => burst + 1);
     window.clearTimeout(confettiTimer.current);
     confettiTimer.current = window.setTimeout(() => setConfettiBurst(0), 1900);
   }
 
-  function toggleRoutine(routine: Routine) {
+  function toggleRoutine(routine: Routine, target: HTMLElement) {
     const completedCount = todayRoutines.filter((item) => doneRoutineIds.has(item.id)).length;
     if (
       todayRoutines.length > 0
       && !doneRoutineIds.has(routine.id)
       && completedCount === todayRoutines.length - 1
     ) {
-      celebrate();
+      celebrate(target);
     }
     onToggleRoutine(routine);
   }
@@ -107,7 +110,7 @@ export function ChildView({
 
   return (
     <>
-      {confettiBurst > 0 && <ConfettiBurst key={confettiBurst} />}
+      {confettiBurst > 0 && <ConfettiBurst key={confettiBurst} x={confettiOrigin.x} y={confettiOrigin.y} />}
       <div className="child-greeting">
         <div className="child-select-wrap">
           <Avatar emoji={child.emoji} color={child.color} />
@@ -165,7 +168,7 @@ export function ChildView({
             </div>
             <div className="routine-list">
               {todayRoutines.length ? todayRoutines.map((routine, index) => (
-                <button className={`routine-card ${doneRoutineIds.has(routine.id) ? "done" : ""}`} key={routine.id} disabled={isFutureDate} onClick={() => toggleRoutine(routine)}>
+                <button className={`routine-card ${doneRoutineIds.has(routine.id) ? "done" : ""}`} key={routine.id} disabled={isFutureDate} onClick={(event) => toggleRoutine(routine, event.currentTarget)}>
                   <span className={`routine-check ${doneRoutineIds.has(routine.id) ? "checked" : ""}`}>{doneRoutineIds.has(routine.id) && <Check size={18} />}</span>
                   <span className="routine-title">{routine.title}</span><span className="routine-emoji">{["🧥", "🎒", "🍎", "🍽️", "👟"][index % 5]}</span>
                 </button>
@@ -217,18 +220,20 @@ export function ChildView({
   );
 }
 
-function ConfettiBurst() {
+function ConfettiBurst({ x, y }: { x: number; y: number }) {
   const colors = ["#efc96f", "#527662", "#e58f7c", "#8bb6ce", "#b58db8"];
   return (
     <div className="confetti-burst" aria-hidden="true">
       {Array.from({ length: 48 }, (_, index) => {
-        const drift = (index * 37) % 161 - 80;
+        const angle = (index / 48) * Math.PI * 2 + (index % 3) * 0.12;
+        const distance = 55 + (index * 29) % 105;
         const spin = (index % 2 ? 1 : -1) * (360 + index * 17);
         const style = {
-          left: `${(index * 53) % 100}%`,
+          left: `${x}px`,
+          top: `${y}px`,
           backgroundColor: colors[index % colors.length],
-          animationDelay: `${(index % 8) * 25}ms`,
-          "--confetti-drift": `${drift}px`,
+          "--confetti-x": `${Math.cos(angle) * distance}px`,
+          "--confetti-y": `${Math.sin(angle) * distance}px`,
           "--confetti-spin": `${spin}deg`,
         } as CSSProperties;
         return <span className="confetti-piece" key={index} style={style} />;
@@ -249,7 +254,7 @@ function ChoreCard({
   childId: string;
   disabled: boolean;
   onComplete: (chore: Chore, photoUrl?: string, completionId?: string) => void;
-  onCelebrate: () => void;
+  onCelebrate: (target: HTMLElement) => void;
   onError: (message: string) => void;
 }) {
   const recurrence = recurrenceLabel(chore);
@@ -282,9 +287,9 @@ function ChoreCard({
             }} />
           </label>
         ) : (
-          <Button className="done-button" disabled={disabled} onClick={() => {
+          <Button className="done-button" disabled={disabled} onClick={(event) => {
             onComplete(chore);
-            onCelebrate();
+            onCelebrate(event.currentTarget);
           }}><Check size={16} /> Jeg har gjort den!</Button>
         )}
       </div>

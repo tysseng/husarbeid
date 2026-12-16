@@ -34,6 +34,7 @@ const authPersistence = auth ? setPersistence(auth, browserLocalPersistence) : P
 export interface AccountInfo {
   role: "parent" | "child";
   childId?: string;
+  familyUid?: string;
 }
 
 export function watchUser(callback: (user: User | null) => void): () => void {
@@ -46,7 +47,10 @@ export async function getAccountInfo(user: User): Promise<AccountInfo> {
   if (tokenResult.claims.role === "child" && typeof tokenResult.claims.childId === "string") {
     return { role: "child", childId: tokenResult.claims.childId };
   }
-  return { role: "parent" };
+  return {
+    role: "parent",
+    familyUid: typeof tokenResult.claims.familyUid === "string" ? tokenResult.claims.familyUid : undefined,
+  };
 }
 
 export async function signInParent(): Promise<void> {
