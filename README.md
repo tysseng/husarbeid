@@ -51,7 +51,7 @@ og Firestore-/Storage-reglene automatisk.
 
 1. Opprett et Firebase-prosjekt på [Firebase Console](https://console.firebase.google.com/), velg en europeisk region, og oppgrader til Blaze-planen. Cloud Functions og Vertex AI krever fakturering.
 2. Installer Firebase CLI og logg inn: `npm install -g firebase-tools && firebase login`.
-3. Kopier `.firebaserc.example` til `.firebaserc` og sett prosjekt-ID. Opprett en web-app i Firebase Console; aktiver Google og **Email/Password** som innloggingsleverandører, og legg til appens domene under **Authentication → Settings → Authorized domains**.
+3. Kopier `.firebaserc.example` til `.firebaserc` og sett prosjekt-ID. Opprett en web-app i Firebase Console; aktiver Google og **Email/Password** som innloggingsleverandører, og legg til appens domene og `localhost` under **Authentication → Settings → Authorized domains** for lokal utvikling.
 4. Aktiver Cloud Firestore og Cloud Storage. Firebase Admin SDK skriver data via funksjonen; `backend/firestore.rules` og `backend/storage.rules` blokkerer direkte klienttilgang. Deploy begge regelsettene.
 5. Kopier `frontend/.env.example` til `frontend/.env.local`, og fyll inn API-nøkkel, Auth-domene, prosjekt-ID, app-ID og Functions-URL. Frontendens `VITE_API_URL` skal ende på `/api`-funksjonens URL, for eksempel `https://europe-west1-PROSJEKT.cloudfunctions.net/api`.
 6. Kopier `backend/functions/.env.example` til `backend/functions/.env`. Sett `ALLOWED_ORIGINS` til kommaseparerte, eksakte nettadresser for lokal utvikling og produksjonsdomenet. Sett `VERTEX_AI_LOCATION` til en region som støtter Imagen.

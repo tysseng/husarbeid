@@ -31,9 +31,9 @@ Logg inn på [Firebase Console](https://console.firebase.google.com/) og åpne
 1. **Project Overview → Project settings**: bekreft prosjekt-ID-en og at
    webappen bruker Firebase-prosjektet `husvenn-d4276`.
 2. **Authentication → Sign-in method**: bekreft at Google og Email/Password er aktivert.
-   Under **Settings → Authorized domains** skal `husvenn-d4276.web.app` og
-   `husvenn-d4276.firebaseapp.com` være tillatt. Ikke legg til vilkårlige
-   domener.
+   Under **Settings → Authorized domains** skal `husvenn-d4276.web.app`,
+   `husvenn-d4276.firebaseapp.com` og `localhost` være tillatt for lokal
+   utvikling. Ikke legg til vilkårlige domener.
 3. **Firestore Database → Data**: bekreft `(default)` i `europe-west1`.
    Appens familieinformasjon lagres under `families/{Firebase UID}`.
 4. **Storage**: bekreft bucket `husvenn-d4276.firebasestorage.app`. Den skal
@@ -149,7 +149,7 @@ produksjonsdomenene og ressursparametrene. Filen er lokal/ignorert av Git;
 `backend/functions/.env.example` viser formatet:
 
 ```dotenv
-ALLOWED_ORIGINS=https://husvenn-d4276.web.app,https://husvenn-d4276.firebaseapp.com
+ALLOWED_ORIGINS=http://localhost:5173,https://husvenn-d4276.web.app,https://husvenn-d4276.firebaseapp.com
 VERTEX_AI_LOCATION=europe-west4
 FUNCTIONS_SERVICE_ACCOUNT=husvenn-runtime@husvenn-d4276.iam.gserviceaccount.com
 HUSVENN_STORAGE_BUCKET=husvenn-d4276.firebasestorage.app
@@ -181,8 +181,9 @@ firebase deploy --only hosting --project husvenn-d4276
 
 Etter endring i `.env.local` må frontend bygges på nytt og Hosting deployes.
 Etter endring av `backend/functions/.env` må funksjonen deployes på nytt. Hold
-`ALLOWED_ORIGINS` til eksakte produksjonsadresser; localhost skal bare legges til
-midlertidig for lokal utvikling.
+`ALLOWED_ORIGINS` til de eksakte produksjonsadressene og
+`http://localhost:5173` for lokal utvikling. Ikke legg til andre localhost-porter
+eller vilkårlige domener.
 
 ## Automatisk deploy fra GitHub
 

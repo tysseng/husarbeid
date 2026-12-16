@@ -71,7 +71,7 @@ jobs:
       - name: Configure function parameters
         run: |
           cat > backend/functions/.env.husvenn-d4276 <<'EOF'
-          ALLOWED_ORIGINS=https://husvenn-d4276.web.app,https://husvenn-d4276.firebaseapp.com
+          ALLOWED_ORIGINS=http://localhost:5173,https://husvenn-d4276.web.app,https://husvenn-d4276.firebaseapp.com
           VERTEX_AI_LOCATION=europe-west4
           FUNCTIONS_SERVICE_ACCOUNT=husvenn-runtime@husvenn-d4276.iam.gserviceaccount.com
           HUSVENN_STORAGE_BUCKET=husvenn-d4276.firebasestorage.app
