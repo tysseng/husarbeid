@@ -1,3 +1,4 @@
+import { useEffect, useRef, useState, type CSSProperties } from "react";
 import {
   ArrowDownLeft,
   CalendarDays,
@@ -49,12 +50,28 @@ export function ChildView({
   onToggleRoutine,
   onError,
 }: ChildViewProps) {
-  const completedCount = completions.filter(
+  const [confettiBurst, setConfettiBurst] = useState(0);
+  const confettiTimer = useRef<number | undefined>(undefined);
+  const completedCompletions = completions.filter(
     (item) =>
       item.childId === child?.id
       && item.status !== "rejected"
       && dateKey(new Date(item.completedAt)) === selectedDate,
-  ).length + doneRoutineIds.size;
+  );
+  const completedTasks = [
+    ...completedCompletions.map((item) => family.chores.find((chore) => chore.id === item.choreId)?.title ?? "Oppgave"),
+    ...Array.from(doneRoutineIds, (id) => family.routines.find((routine) => routine.id === id)?.title ?? "Basisoppgave"),
+  ];
+  const completedCount = completedTasks.length;
+  const progressPraise = completedCount >= 8
+    ? { title: "Helt fantastisk!", detail: "For en imponerende innsats – du er en skikkelig superstjerne!" }
+    : completedCount >= 5
+      ? { title: "Fem stjerner til deg!", detail: "Så mange oppgaver! Du har virkelig stått på i dag." }
+      : completedCount >= 3
+        ? { title: "For en innsats!", detail: "Du er godt i gang – dette er skikkelig bra jobbet." }
+        : completedCount > 0
+          ? { title: "Godt jobbet!", detail: "Hver oppgave teller. Du kan være stolt av deg selv." }
+          : { title: "Klar for å sette i gang?", detail: "Hver lille innsats teller – du klarer dette!" };
   const selectedDay = dateFromKey(selectedDate);
   const weekdayName = new Intl.DateTimeFormat("nb-NO", { weekday: "long" }).format(selectedDay);
   const dateName = new Intl.DateTimeFormat("nb-NO", { day: "numeric", month: "long" }).format(selectedDay);
@@ -66,10 +83,31 @@ export function ChildView({
     && isChoreAvailable(chore, child?.id, family.completions, selectedDate, family.periodStartedAt),
   );
 
+  useEffect(() => () => window.clearTimeout(confettiTimer.current), []);
+
+  function celebrate() {
+    setConfettiBurst((burst) => burst + 1);
+    window.clearTimeout(confettiTimer.current);
+    confettiTimer.current = window.setTimeout(() => setConfettiBurst(0), 1900);
+  }
+
+  function toggleRoutine(routine: Routine) {
+    const completedCount = todayRoutines.filter((item) => doneRoutineIds.has(item.id)).length;
+    if (
+      todayRoutines.length > 0
+      && !doneRoutineIds.has(routine.id)
+      && completedCount === todayRoutines.length - 1
+    ) {
+      celebrate();
+    }
+    onToggleRoutine(routine);
+  }
+
   if (!child) return <div className="empty-page"><EmptyState icon="👋" title="Velkommen til Husvenn!" detail="En forelder kan legge til barna i Foreldre-fanen." /></div>;
 
   return (
     <>
+      {confettiBurst > 0 && <ConfettiBurst key={confettiBurst} />}
       <div className="child-greeting">
         <div className="child-select-wrap">
           <Avatar emoji={child.emoji} color={child.color} />
@@ -127,7 +165,7 @@ export function ChildView({
             </div>
             <div className="routine-list">
               {todayRoutines.length ? todayRoutines.map((routine, index) => (
-                <button className={`routine-card ${doneRoutineIds.has(routine.id) ? "done" : ""}`} key={routine.id} disabled={isFutureDate} onClick={() => onToggleRoutine(routine)}>
+                <button className={`routine-card ${doneRoutineIds.has(routine.id) ? "done" : ""}`} key={routine.id} disabled={isFutureDate} onClick={() => toggleRoutine(routine)}>
                   <span className={`routine-check ${doneRoutineIds.has(routine.id) ? "checked" : ""}`}>{doneRoutineIds.has(routine.id) && <Check size={18} />}</span>
                   <span className="routine-title">{routine.title}</span><span className="routine-emoji">{["🧥", "🎒", "🍎", "🍽️", "👟"][index % 5]}</span>
                 </button>
@@ -142,7 +180,7 @@ export function ChildView({
             </div>
             <div className="chore-list">
               {availableChores.filter((chore) => chore.schedule !== "always").length ? availableChores.filter((chore) => chore.schedule !== "always").map((chore) => (
-                <ChoreCard key={chore.id} chore={chore} childId={child.id} disabled={isFutureDate} onComplete={onComplete} onError={onError} />
+                <ChoreCard key={chore.id} chore={chore} childId={child.id} disabled={isFutureDate} onComplete={onComplete} onCelebrate={celebrate} onError={onError} />
               )) : <EmptyState icon="🎉" title="Alt er gjort!" detail="Du er helt rå. Kom tilbake litt senere." />}
             </div>
             {availableChores.some((chore) => chore.schedule === "always") && (
@@ -150,7 +188,7 @@ export function ChildView({
                 <div className="section-heading"><div><span className="eyebrow">Når du vil</span><h2>Oppgaver som alltid kan gjøres</h2></div></div>
                 <div className="chore-list">
                   {availableChores.filter((chore) => chore.schedule === "always").map((chore) => (
-                    <ChoreCard key={chore.id} chore={chore} childId={child.id} disabled={isFutureDate} onComplete={onComplete} onError={onError} />
+                    <ChoreCard key={chore.id} chore={chore} childId={child.id} disabled={isFutureDate} onComplete={onComplete} onCelebrate={celebrate} onError={onError} />
                   ))}
                 </div>
               </div>
@@ -163,7 +201,14 @@ export function ChildView({
             <div className="mini-progress-heading"><Trophy size={18} /><span>Fin innsats i dag</span></div>
             <strong>{completedCount} <small>{completedCount === 1 ? "oppgave" : "oppgaver"} unnagjort</small></strong>
             <div className="progress-track"><span style={{ width: `${Math.min(completedCount * 25, 100)}%` }} /></div>
-            <p>Hver lille innsats teller 🌱</p>
+            <h3 className="progress-praise">{progressPraise.title}</h3>
+            <p className="progress-praise-detail">{progressPraise.detail}</p>
+            {completedTasks.length > 0 && (
+              <div className="completed-task-list">
+                <h4>Dette har du gjort</h4>
+                <ul>{completedTasks.map((title, index) => <li key={`${title}-${index}`}>{title}</li>)}</ul>
+              </div>
+            )}
           </Card>
           <Card className="tip-card"><span>💡</span><div><strong>Dagens påminnelse</strong><p>Det er lov å be om hjelp hvis en oppgave føles vanskelig.</p></div></Card>
         </aside>
@@ -172,17 +217,39 @@ export function ChildView({
   );
 }
 
+function ConfettiBurst() {
+  const colors = ["#efc96f", "#527662", "#e58f7c", "#8bb6ce", "#b58db8"];
+  return (
+    <div className="confetti-burst" aria-hidden="true">
+      {Array.from({ length: 48 }, (_, index) => {
+        const drift = (index * 37) % 161 - 80;
+        const spin = (index % 2 ? 1 : -1) * (360 + index * 17);
+        const style = {
+          left: `${(index * 53) % 100}%`,
+          backgroundColor: colors[index % colors.length],
+          animationDelay: `${(index % 8) * 25}ms`,
+          "--confetti-drift": `${drift}px`,
+          "--confetti-spin": `${spin}deg`,
+        } as CSSProperties;
+        return <span className="confetti-piece" key={index} style={style} />;
+      })}
+    </div>
+  );
+}
+
 function ChoreCard({
   chore,
   childId,
   disabled,
   onComplete,
+  onCelebrate,
   onError,
 }: {
   chore: Chore;
   childId: string;
   disabled: boolean;
   onComplete: (chore: Chore, photoUrl?: string, completionId?: string) => void;
+  onCelebrate: () => void;
   onError: (message: string) => void;
 }) {
   const recurrence = recurrenceLabel(chore);
@@ -215,7 +282,10 @@ function ChoreCard({
             }} />
           </label>
         ) : (
-          <Button className="done-button" disabled={disabled} onClick={() => onComplete(chore)}><Check size={16} /> Jeg har gjort den!</Button>
+          <Button className="done-button" disabled={disabled} onClick={() => {
+            onComplete(chore);
+            onCelebrate();
+          }}><Check size={16} /> Jeg har gjort den!</Button>
         )}
       </div>
     </Card>

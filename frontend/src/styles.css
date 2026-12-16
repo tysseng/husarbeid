@@ -121,6 +121,13 @@ button:focus-visible, input:focus-visible, select:focus-visible { outline: 3px s
 .progress-track { height: 7px; overflow: hidden; border-radius: 8px; background: #edf0e9; }
 .progress-track span { height: 100%; display: block; border-radius: inherit; background: var(--accent); transition: width .25s ease; }
 .mini-progress > p { margin: 10px 0 0; font-size: 10px; color: var(--muted); }
+.mini-progress .progress-praise { margin: 13px 0 0; font: 700 14px Manrope, sans-serif; color: var(--accent-dark); }
+.mini-progress .progress-praise-detail { margin-top: 5px; line-height: 1.5; }
+.completed-task-list { margin-top: 15px; padding-top: 12px; border-top: 1px solid var(--line); }
+.completed-task-list h4 { margin: 0 0 7px; font-size: 10px; }
+.completed-task-list ul { display: grid; gap: 6px; margin: 0; padding: 0; list-style: none; }
+.completed-task-list li { position: relative; padding-left: 15px; color: var(--muted); font-size: 10px; line-height: 1.4; overflow-wrap: anywhere; }
+.completed-task-list li::before { position: absolute; left: 0; content: "✓"; color: var(--accent); font-weight: 700; }
 .tip-card { display: flex; gap: 12px; margin-top: 13px; padding: 17px; background: #fff9e9; border-color: #f5edda; }
 .tip-card > span { font-size: 21px; }
 .tip-card strong { font-size: 11px; }
@@ -144,10 +151,10 @@ button:focus-visible, input:focus-visible, select:focus-visible { outline: 3px s
 .approval-list, .rejected-list { display: grid; gap: 10px; }
 .approval-card { display: grid; grid-template-columns: 82px minmax(0, 1fr) auto; align-items: center; gap: 14px; padding: 12px; }
 .approval-card img { width: 82px; height: 82px; object-fit: cover; border-radius: 12px; }
-.approval-copy { display: flex; flex-direction: column; gap: 5px; }
-.approval-copy strong { font-size: 13px; }
+.approval-copy { display: flex; min-width: 0; flex-direction: column; gap: 5px; }
+.approval-copy strong { font-size: 13px; overflow-wrap: anywhere; }
 .approval-copy small { color: var(--muted); }
-.approval-actions { display: flex; gap: 8px; }
+.approval-actions { display: flex; justify-content: flex-end; justify-self: end; gap: 8px; }
 .rejected-item { display: flex; justify-content: space-between; padding: 14px 16px; color: #a44e4e; }
 
 .routine-progress { display: flex; align-items: center; gap: 10px; margin: -2px 0 13px; color: var(--muted); font-size: 11px; }
@@ -159,6 +166,12 @@ button:focus-visible, input:focus-visible, select:focus-visible { outline: 3px s
 .routine-check.checked { background: var(--accent); border-color: var(--accent); }
 .routine-title { flex: 1; font-size: 13px; font-weight: 600; }
 .routine-emoji { font-size: 21px; }
+.confetti-burst { position: fixed; z-index: 35; inset: 0; overflow: hidden; pointer-events: none; }
+.confetti-piece { position: absolute; top: -14px; width: 9px; height: 13px; border-radius: 2px; opacity: 0; animation: confetti-fall 1.65s ease-in forwards; }
+@keyframes confetti-fall {
+  8% { opacity: 1; }
+  100% { opacity: 0; transform: translate3d(var(--confetti-drift), 110vh, 0) rotate(var(--confetti-spin)); }
+}
 
 .parent-heading { display: flex; justify-content: space-between; align-items: center; }
 .parent-heading h1 { margin-top: 6px; font-size: 29px; }
@@ -266,6 +279,8 @@ button:focus-visible, input:focus-visible, select:focus-visible { outline: 3px s
   .tip-card { margin-top: 0; align-items: flex-start; }
   .parent-action-row { margin-top: 15px; justify-content: flex-start; }
   .parent-heading h1 { font-size: 25px; }
+  .approval-card { grid-template-columns: 82px minmax(0, 1fr); }
+  .approval-actions { grid-column: 2; }
 }
 @media (max-width: 560px) {
   .app { padding-bottom: calc(79px + env(safe-area-inset-bottom)); }
@@ -342,4 +357,5 @@ button:focus-visible, input:focus-visible, select:focus-visible { outline: 3px s
 
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { scroll-behavior: auto !important; transition-duration: .01ms !important; }
+  .confetti-piece { animation: none; }
 }
