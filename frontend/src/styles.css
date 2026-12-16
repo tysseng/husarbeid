@@ -153,6 +153,8 @@ button:focus-visible, input:focus-visible, select:focus-visible { outline: 3px s
 .access-option { display: flex; align-items: center; gap: 8px; font-size: 12px; }
 .photo-upload-button { position: relative; min-height: 39px; margin-top: 9px; width: 100%; border-radius: 12px; background: var(--accent); color: white; display: flex; align-items: center; justify-content: center; gap: 8px; font-size: 12px; font-weight: 700; }
 .photo-upload-button input { position: absolute; inset: 0; opacity: 0; cursor: pointer; }
+.photo-upload-button.is-disabled { opacity: .48; cursor: not-allowed; }
+.photo-upload-button input:disabled { cursor: not-allowed; }
 .approval-list, .rejected-list { display: grid; gap: 10px; }
 .approval-card { display: grid; grid-template-columns: 82px minmax(0, 1fr); align-items: center; gap: 14px; padding: 12px; }
 .approval-card img { width: 82px; height: 82px; object-fit: cover; border-radius: 12px; }

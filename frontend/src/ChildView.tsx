@@ -16,6 +16,7 @@ import { cloudEnabled, uploadCompletionImage } from "./cloud";
 import { dateFromKey, dateKey, formatMoney, getPerfectRoutineDays, resizeImage, shiftDate } from "./appUtils";
 import { getRecurrenceWindow, isChoreAvailable, recurrenceLabel, formatChoreDate, sortChoresByPriority } from "./choreSchedule";
 import type { Chore, FamilyState, Routine } from "./types";
+import type { useChoreCooldown } from "./useChoreCooldown";
 import { Avatar, Button, Card, EmptyState } from "./ui";
 
 interface ChildViewProps {
@@ -31,6 +32,7 @@ interface ChildViewProps {
   onSelectedDateChange: (date: string) => void;
   onSelectChild: (id: string) => void;
   onComplete: (chore: Chore, photoUrl?: string, completionId?: string) => void;
+  choreCooldown: ReturnType<typeof useChoreCooldown>;
   onToggleRoutine: (routine: Routine) => void;
   onError: (message: string) => void;
 }
@@ -48,6 +50,7 @@ export function ChildView({
   onSelectedDateChange,
   onSelectChild,
   onComplete,
+  choreCooldown,
   onToggleRoutine,
   onError,
 }: ChildViewProps) {
@@ -187,7 +190,7 @@ export function ChildView({
             </div>
             <div className="chore-list">
               {availableChores.filter((chore) => chore.schedule !== "always").length ? availableChores.filter((chore) => chore.schedule !== "always").map((chore) => (
-                <ChoreCard key={chore.id} chore={chore} childId={child.id} selectedDate={selectedDate} disabled={isFutureDate} onComplete={onComplete} onCelebrate={celebrate} onError={onError} />
+                <ChoreCard key={chore.id} chore={chore} childId={child.id} selectedDate={selectedDate} disabled={isFutureDate} choreCooldown={choreCooldown} onComplete={onComplete} onCelebrate={celebrate} onError={onError} />
               )) : <EmptyState icon="🎉" title="Alt er gjort!" detail="Du er helt rå. Kom tilbake litt senere." />}
             </div>
             {availableChores.some((chore) => chore.schedule === "always") && (
@@ -195,7 +198,7 @@ export function ChildView({
                 <div className="section-heading"><div><span className="eyebrow">Når du vil</span><h2>Oppgaver som alltid kan gjøres</h2></div></div>
                 <div className="chore-list">
                   {availableChores.filter((chore) => chore.schedule === "always").map((chore) => (
-                    <ChoreCard key={chore.id} chore={chore} childId={child.id} selectedDate={selectedDate} disabled={isFutureDate} onComplete={onComplete} onCelebrate={celebrate} onError={onError} />
+                    <ChoreCard key={chore.id} chore={chore} childId={child.id} selectedDate={selectedDate} disabled={isFutureDate} choreCooldown={choreCooldown} onComplete={onComplete} onCelebrate={celebrate} onError={onError} />
                   ))}
                 </div>
               </div>
@@ -252,6 +255,7 @@ function ChoreCard({
   childId,
   selectedDate,
   disabled,
+  choreCooldown,
   onComplete,
   onCelebrate,
   onError,
@@ -260,11 +264,13 @@ function ChoreCard({
   childId: string;
   selectedDate: string;
   disabled: boolean;
+  choreCooldown: ReturnType<typeof useChoreCooldown>;
   onComplete: (chore: Chore, photoUrl?: string, completionId?: string) => void;
   onCelebrate: (target: HTMLElement) => void;
   onError: (message: string) => void;
 }) {
   const recurrence = recurrenceLabel(chore);
+  const locked = choreCooldown.isLocked(childId, chore.id);
   const dueDate = chore.repeatEveryDays || chore.repeatEveryWeeks
     ? getRecurrenceWindow(chore, selectedDate)?.dueDate
     : chore.dueDate;
@@ -281,23 +287,38 @@ function ChoreCard({
           {chore.onlyOnDueDay && <span className="meta-pill">Kun fristdagen</span>}
         </div>
         {chore.requiresPhoto ? (
-          <label className="done-button photo-upload-button">
-            <Camera size={16} /> Ta eller legg ved bilde
-            <input type="file" accept="image/*" capture="environment" disabled={disabled} onChange={(event) => {
+          <label className={`done-button photo-upload-button ${disabled || locked ? "is-disabled" : ""}`}>
+            <Camera size={16} /> {locked ? "Vent litt før du prøver igjen" : "Ta eller legg ved bilde"}
+            <input type="file" accept="image/*" capture="environment" disabled={disabled || locked} onChange={(event) => {
               const file = event.target.files?.[0];
+              event.target.value = "";
               if (!file) return;
+              if (!choreCooldown.acquire(childId, chore.id)) return;
               const completionId = crypto.randomUUID();
               void resizeImage(file)
                 .then((dataUrl) => cloudEnabled ? uploadCompletionImage(dataUrl, completionId, childId) : dataUrl)
-                .then((photoUrl) => onComplete(chore, photoUrl, completionId))
-                .catch((error: unknown) => onError(error instanceof Error ? error.message : "Bildet kunne ikke lastes opp."));
+                .then((photoUrl) => {
+                  onComplete(chore, photoUrl, completionId);
+                  choreCooldown.startCooldown(childId, chore.id);
+                })
+                .catch((error: unknown) => {
+                  choreCooldown.release(childId, chore.id);
+                  onError(error instanceof Error ? error.message : "Bildet kunne ikke lastes opp.");
+                });
             }} />
           </label>
         ) : (
-          <Button className="done-button" disabled={disabled} onClick={(event) => {
-            onComplete(chore);
+          <Button className="done-button" disabled={disabled || locked} onClick={(event) => {
+            if (!choreCooldown.acquire(childId, chore.id)) return;
+            try {
+              onComplete(chore);
+              choreCooldown.startCooldown(childId, chore.id);
+            } catch (error) {
+              choreCooldown.release(childId, chore.id);
+              throw error;
+            }
             onCelebrate(event.currentTarget);
-          }}><Check size={16} /> Jeg har gjort det!</Button>
+          }}><Check size={16} /> {locked ? "Vent litt før du prøver igjen" : "Jeg har gjort det!"}</Button>
         )}
       </div>
     </Card>

@@ -9,7 +9,7 @@ import { getStorage } from "firebase-admin/storage";
 import { onRequest } from "firebase-functions/v2/https";
 import { defineString } from "firebase-functions/params";
 import { GoogleAuth } from "google-auth-library";
-import { choreImageRequest, generatedChoreImage, type ImageGenerationResponse } from "./choreImages";
+import { choreImageRequest, deleteQueuedChoreImages, generatedChoreImage, prepareArchivedChoreImages, type ImageGenerationResponse } from "./choreImages";
 import { newPayouts } from "./payouts";
 
 const runtimeServiceAccount = defineString("FUNCTIONS_SERVICE_ACCOUNT");
@@ -483,7 +483,7 @@ app.put("/api/state", requireFamilyAccess, async (req, res, next) => {
         if (!isFamilyState(current)) return "unavailable";
         const updated = updateChildState(current, req.body, req.childId!);
         if (!updated) return "forbidden";
-        transaction.set(familyRef, { state: updated, updatedAt: new Date().toISOString() });
+        transaction.set(familyRef, { state: updated, updatedAt: new Date().toISOString() }, { merge: true });
         return null;
       });
       if (updateError === "unavailable") {
@@ -499,10 +499,17 @@ app.put("/api/state", requireFamilyAccess, async (req, res, next) => {
     }
     const db = getFirestore();
     const familyRef = db.collection("families").doc(uid);
-    const payouts = await db.runTransaction(async (transaction) => {
+    const { payouts, pendingImages } = await db.runTransaction(async (transaction) => {
       const snapshot = await transaction.get(familyRef);
       const current = snapshot.get("state");
       const candidates = isFamilyState(current) ? newPayouts(current, req.body) : [];
+      const prepared = prepareArchivedChoreImages(
+        isFamilyState(current) ? current : undefined,
+        req.body,
+        uid,
+        storageBucketName.value(),
+        snapshot.get("pendingChoreImageDeletions"),
+      );
       const refs = candidates.map((payout) => payoutNotifications(uid, payout.childId).doc(payout.id));
       const existing = await Promise.all(refs.map((ref) => transaction.get(ref)));
       const created = candidates.filter((_payout, index) => !existing[index].exists);
@@ -511,8 +518,12 @@ app.put("/api/state", requireFamilyAccess, async (req, res, next) => {
           transaction.create(refs[index], { paidAt: payout.paidAt, count: payout.count, read: false });
         }
       });
-      transaction.set(familyRef, { state: req.body, updatedAt: new Date().toISOString() });
-      return created;
+      transaction.set(familyRef, {
+        state: prepared.state,
+        pendingChoreImageDeletions: prepared.pending,
+        updatedAt: new Date().toISOString(),
+      }, { merge: true });
+      return { payouts: created, pendingImages: prepared.pending };
     });
     for (const payout of payouts) {
       if (!payout.childUid) continue;
@@ -522,6 +533,18 @@ app.put("/api/state", requireFamilyAccess, async (req, res, next) => {
         console.error("Could not process payout push notification.", error);
       }
     }
+    await deleteQueuedChoreImages(
+      pendingImages,
+      (path) => getStorage().bucket(storageBucketName.value()).file(path).delete({ ignoreNotFound: true }),
+      (deleted) => db.runTransaction(async (transaction) => {
+        const snapshot = await transaction.get(familyRef);
+        const pending = snapshot.get("pendingChoreImageDeletions");
+        if (!Array.isArray(pending)) return;
+        transaction.update(familyRef, {
+          pendingChoreImageDeletions: pending.filter((path: unknown) => typeof path !== "string" || !deleted.includes(path)),
+        });
+      }),
+    );
     res.status(204).end();
   } catch (error) {
     next(error);

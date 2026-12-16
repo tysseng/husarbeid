@@ -50,6 +50,7 @@ import { PayoutNotifications } from "./PayoutNotifications";
 import type { Chore, FamilyState, Routine } from "./types";
 import { UserAdminView } from "./UserAdminView";
 import { useChildLogin } from "./useChildLogin";
+import { useChoreCooldown } from "./useChoreCooldown";
 import { useFamilyState } from "./useFamilyState";
 import { installAppRefresh } from "./appRefresh";
 import { Button, Card, Modal } from "./ui";
@@ -93,6 +94,7 @@ function App() {
   const [childLoginName, setChildLoginName] = useState("");
   const parentProfilePromptedFor = useRef<string | null>(null);
   const notify = useCallback((message: string) => setNotice(message), []);
+  const choreCooldown = useChoreCooldown();
   const { status: childLoginStatus, message: childLoginMessage } = useChildLogin(redeemChildLoginLink, notify);
   const familyState = useFamilyState({
     sessionKey: JSON.stringify([user?.uid, account?.familyUid, loadAttempt]),
@@ -752,6 +754,7 @@ function App() {
             onSelectedDateChange={setSelectedDate}
             onSelectChild={setChildId}
             onComplete={completeChore}
+            choreCooldown={choreCooldown}
             onToggleRoutine={toggleRoutine}
             onError={notify}
           />
