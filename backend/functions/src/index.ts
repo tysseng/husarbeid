@@ -895,7 +895,7 @@ app.post("/api/images/chore", requireParent, async (req, res, next) => {
       res.status(400).json({ error: "A valid chore title and description are required." });
       return;
     }
-    prompt = `A warm, playful, simple children's book illustration for a family chore called "${rawTitle.trim()}". ${rawDescription.trim()}. No text, no letters, square composition, soft natural colors.`;
+    prompt = `A simple app icon for a family chore called "${rawTitle.trim()}". ${rawDescription.trim()}.`;
   }
   try {
     const quotaExceeded = await consumeImageGenerationQuota(uid, new Date());

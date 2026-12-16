@@ -6,9 +6,11 @@ test("requests a square image with the user's prompt from Gemini's global endpoi
   const request = choreImageRequest("project", "Vann plantene");
   assert.equal(request.url, "https://aiplatform.googleapis.com/v1/projects/project/locations/global/publishers/google/models/gemini-3.1-flash-lite-image:generateContent");
   assert.equal(request.method, "POST");
-  assert.deepEqual(request.data.contents, [{ role: "user", parts: [{ text: "Vann plantene" }] }]);
+  assert.match(request.data.contents[0].parts[0].text, /Icon only: Vann plantene/);
+  assert.match(request.data.contents[0].parts[0].text, /extremely simple/);
   assert.deepEqual(request.data.generationConfig, { responseModalities: ["TEXT", "IMAGE"], imageConfig: { aspectRatio: "1:1" } });
-  assert.match(request.data.systemInstruction.parts[0].text, /Do not depict people/);
+  assert.match(request.data.systemInstruction.parts[0].text, /simple, readable app icon/);
+  assert.match(request.data.systemInstruction.parts[0].text, /no text, letters, people/);
 });
 
 test("extracts the generated image even when a text part precedes it", () => {

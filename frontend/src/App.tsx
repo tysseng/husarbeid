@@ -299,7 +299,7 @@ function App() {
   function defaultChoreImagePrompt(title: string, description: string) {
     const task = [title.trim(), description.trim()].filter(Boolean).join(". ");
     return task
-      ? `Lag en varm og leken barnebokillustrasjon av oppgaven: ${task}. Ingen tekst eller bokstaver, kvadratisk komposisjon og myke naturfarger.`
+      ? `Oppgaven: ${task}.`
       : "";
   }
 
@@ -903,6 +903,7 @@ function App() {
               ))}
             </fieldset>
             <div className="chore-image-generator">
+              {choreForm.aiImageUrl && <img className="chore-image-preview" src={choreForm.aiImageUrl} alt="Forhåndsvisning av oppgaveikon" />}
               <Button
                 type="button"
                 variant="soft"
@@ -918,7 +919,7 @@ function App() {
               </Button>
               {choreImagePromptOpen && (
                 <div className="chore-image-panel">
-                  <label htmlFor="chore-image-prompt">Prompt for bildet
+                  <label htmlFor="chore-image-prompt">Prompt for ikonet
                     <textarea
                       id="chore-image-prompt"
                       rows={4}
@@ -928,13 +929,12 @@ function App() {
                       placeholder="Beskriv bildet du vil lage"
                       disabled={generatingChoreImage}
                     />
-                    <small>Prompten brukes direkte når bildet genereres.</small>
+                    <small>Ikonet genereres enkelt og lett lesbart i liten størrelse.</small>
                   </label>
-                  {choreForm.aiImageUrl && <img className="chore-image-preview" src={choreForm.aiImageUrl} alt="Forhåndsvisning av oppgaveikon" />}
                   {!user && <small>Logg inn som forelder for å lage bilde.</small>}
                   <Button type="button" className="full-button" onClick={() => void createChoreImage()} disabled={!user || generatingChoreImage || !choreImagePrompt.trim()}>
                     {generatingChoreImage ? <Loader2 className="spin" size={17} /> : <ImagePlus size={17} />}
-                    {generatingChoreImage ? "Lager bilde ..." : choreForm.aiImageUrl ? "Lag nytt bilde" : "Lag bilde"}
+                    {generatingChoreImage ? "Lager ikon ..." : choreForm.aiImageUrl ? "Lag nytt ikon" : "Lag ikon"}
                   </Button>
                 </div>
               )}

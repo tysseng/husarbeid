@@ -11,8 +11,8 @@ export function choreImageRequest(projectId: string, prompt: string) {
     url: `https://aiplatform.googleapis.com/v1/projects/${projectId}/locations/global/publishers/google/models/gemini-3.1-flash-lite-image:generateContent`,
     method: "POST" as const,
     data: {
-      systemInstruction: { parts: [{ text: "Do not depict people in the generated image." }] },
-      contents: [{ role: "user", parts: [{ text: prompt }] }],
+      systemInstruction: { parts: [{ text: "Create a simple, readable app icon for a small 48px UI tile. Use one centered object or symbol, a flat vector style, thick clean outlines, minimal detail, two to four solid colors, and no text, letters, people, realistic shading, gradients, shadows, or background scenery." }] },
+      contents: [{ role: "user", parts: [{ text: `Icon only: ${prompt}. Keep the icon extremely simple and recognizable at small size, with a single subject, generous margins, flat colors, and no detailed scene or illustration.` }] }],
       generationConfig: { responseModalities: ["TEXT", "IMAGE"], imageConfig: { aspectRatio: "1:1" } },
     },
   };
