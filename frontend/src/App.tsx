@@ -47,6 +47,7 @@ import { HistoryView } from "./HistoryView";
 import { PayoutNotifications } from "./PayoutNotifications";
 import type { Chore, FamilyState, Routine } from "./types";
 import { UserAdminView } from "./UserAdminView";
+import { useChildLogin } from "./useChildLogin";
 import { useFamilyState } from "./useFamilyState";
 import { Button, Card, Modal } from "./ui";
 
@@ -82,13 +83,11 @@ function App() {
   const [accountActionPending, setAccountActionPending] = useState(false);
   const [parentInviteCode, setParentInviteCode] = useState("");
   const [familyInviteCode, setFamilyInviteCode] = useState("");
-  const [childLoginStatus, setChildLoginStatus] = useState<"idle" | "pending" | "error">("idle");
-  const [childLoginMessage, setChildLoginMessage] = useState("");
   const [childLoginUrl, setChildLoginUrl] = useState("");
   const [childLoginName, setChildLoginName] = useState("");
-  const childLoginAttempted = useRef(false);
   const parentProfilePromptedFor = useRef<string | null>(null);
   const notify = useCallback((message: string) => setNotice(message), []);
+  const { status: childLoginStatus, message: childLoginMessage } = useChildLogin(redeemChildLoginLink, notify);
   const familyState = useFamilyState({
     sessionKey: JSON.stringify([user?.uid, account?.familyUid, loadAttempt]),
     enabled: Boolean(user && account && cloudReady),
@@ -140,29 +139,6 @@ function App() {
     : 0;
 
   useEffect(() => {
-    if (childLoginAttempted.current) return;
-    const params = new URLSearchParams(window.location.hash.slice(1));
-    const token = params.get("childLogin");
-    const familyUid = params.get("familyUid");
-    const qrChildId = params.get("childId");
-    if (!token && !familyUid && !qrChildId) return;
-    childLoginAttempted.current = true;
-    window.history.replaceState({}, "", `${window.location.pathname}${window.location.search}`);
-    if (!token || !familyUid || !qrChildId) {
-      setChildLoginStatus("error");
-      setChildLoginMessage("QR-koden er ugyldig. Be forelderen lage en ny.");
-      return;
-    }
-    setChildLoginStatus("pending");
-    void redeemChildLoginLink(familyUid, qrChildId, token)
-      .then(() => setChildLoginStatus("idle"))
-      .catch((error: unknown) => {
-        setChildLoginStatus("error");
-        setChildLoginMessage(error instanceof Error ? error.message : "QR-innlogging feilet.");
-      });
-  }, []);
-
-  useEffect(() => {
     let active = true;
     let generation = 0;
     const unsubscribe = watchUser((nextUser) => {
@@ -207,7 +183,7 @@ function App() {
     } catch (error: unknown) {
       notify(error instanceof Error ? `Kunne ikke lese foreldreprofilen: ${error.message}` : "Kunne ikke lese foreldreprofilen.");
     }
-    if (profileComplete) return;
+    if (profileComplete || user.displayName?.trim()) return;
     setParentNameDraft(user.displayName ?? "");
     setParentProfileIsFirstLogin(true);
     setDialog("parent-profile");
@@ -629,7 +605,7 @@ function App() {
     if (account?.role !== "child") setView(nextView);
   };
 
-  if (!cloudEnabled || !authChecked || !user || !cloudReady || !familyState.family) {
+  if (!cloudEnabled || childLoginStatus === "pending" || !authChecked || !user || !cloudReady || !familyState.family) {
     return (
       <div className="app">
         <main className="login-page">

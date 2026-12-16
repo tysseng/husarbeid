@@ -60,6 +60,10 @@ Nødvendige runtime-tilganger (kontroller/oppdater dem i IAM før deploy):
   og `Firebase Authentication Admin` (`roles/firebaseauth.admin`) for
   verifisering, opprettelse av barnekontoer og tilbakekalling av refresh tokens.
   Den tidligere Viewer-tilgangen er ikke nok til å opprette og logge ut barn.
+- Kun på runtime-tjenestekontoen selv: `Service Account Token Creator`
+  (`roles/iam.serviceAccountTokenCreator`) til runtime-kontoen, slik at Firebase
+  Admin kan signere egendefinerte innloggingstoken for QR-innlogging. IAM
+  Service Account Credentials API må være aktivert. Ikke gi rollen på prosjektnivå.
 - For pushvarsler: `Firebase Cloud Messaging API Admin`
   (`roles/firebasecloudmessaging.admin`) til runtime-kontoen, og aktivert
   Firebase Cloud Messaging API. Meldinger i appen fungerer også uten denne tilgangen.
@@ -68,6 +72,16 @@ Nødvendige runtime-tilganger (kontroller/oppdater dem i IAM før deploy):
 - Deployeren `tysseng@gmail.com` har `Service Account User` på App Engine
   standardtjenestekonto og `Service Usage Consumer` på prosjektet for å kunne
   deploye. Ikke gi bredere prosjektroller enn nødvendig.
+
+Gi runtime-kontoen signeringstilgang til seg selv:
+
+```sh
+gcloud iam service-accounts add-iam-policy-binding \
+  husvenn-runtime@husvenn-d4276.iam.gserviceaccount.com \
+  --project=husvenn-d4276 \
+  --member=serviceAccount:husvenn-runtime@husvenn-d4276.iam.gserviceaccount.com \
+  --role=roles/iam.serviceAccountTokenCreator
+```
 
 Storage- og Firestore-reglene blokkerer direkte klienttilgang. Backend bruker
 Firebase Admin SDK etter autentisering. Regler og API-kontroller er begge
