@@ -12,9 +12,11 @@ interface UserAdminViewProps {
   onGenerateChildLogin: (child: FamilyState["children"][number]) => void;
   onInviteParent: () => void;
   onJoinFamily: () => void;
+  onLeaveFamily: () => void;
   onCreateChildAccount: (child: FamilyState["children"][number]) => void;
   accountActionPending: boolean;
   joinBlockedReason?: string;
+  isInSharedFamily: boolean;
 }
 
 export function UserAdminView({
@@ -27,24 +29,42 @@ export function UserAdminView({
   onGenerateChildLogin,
   onInviteParent,
   onJoinFamily,
+  onLeaveFamily,
   onCreateChildAccount,
   accountActionPending,
   joinBlockedReason,
+  isInSharedFamily,
 }: UserAdminViewProps) {
   return (
     <>
-      <div className="parent-heading"><div><h1>Brukere</h1><p>Administrer barnekontoer og del familien med en annen forelder.</p></div></div>
+      <div className="parent-heading"><div><h1>Brukere</h1><p>Administrer barn og del familien med en annen voksen.</p></div></div>
 
       <section className="section-block parent-section">
-        <div className="section-heading"><h2>Foreldreprofil</h2></div>
+        <div className="section-heading"><h2>Deg</h2></div>
         <Card className="parent-profile-row">
           <div><strong>{parentName || "Navn ikke angitt"}</strong><small>Navnet vises i Husvenn.</small></div>
           <Button variant="soft" onClick={onEditParent}><Pencil size={15} /> Rediger</Button>
         </Card>
+        <div className="parent-section">
+          {isInSharedFamily ? (
+            <Card className="family-sharing-card">
+              <h3>Familien din</h3>
+              <p>Du er koblet til en annen voksens familie. Familiens data blir ikke slettet hvis du kobler fra.</p>
+              <Button variant="soft" disabled={accountActionPending} onClick={onLeaveFamily}><LogOut size={16} /> Koble fra familie</Button>
+            </Card>
+          ) : (
+            <Card className="family-sharing-card">
+              <h3>Bli med i en familie</h3>
+              <p>Har du fått en invitasjonskode? Bruk den for å bli med i familien.</p>
+              {joinBlockedReason && <p id="join-blocked-reason">{joinBlockedReason}</p>}
+              <Button variant="soft" disabled={accountActionPending || Boolean(joinBlockedReason)} aria-describedby={joinBlockedReason ? "join-blocked-reason" : undefined} onClick={onJoinFamily}>Jeg har en kode</Button>
+            </Card>
+          )}
+        </div>
       </section>
 
       <section className="section-block parent-section">
-        <div className="section-heading"><h2>Barnekontoer</h2><Button onClick={onAddChild}><Plus size={16} /> Legg til barn</Button></div>
+        <div className="section-heading"><h2>Barn</h2><Button onClick={onAddChild}><Plus size={16} /> Legg til barn</Button></div>
         {family.children.length ? (
           <Card className="child-account-list">
             {family.children.map((child) => (
@@ -72,18 +92,12 @@ export function UserAdminView({
       </section>
 
       <section className="section-block parent-section">
-        <div className="section-heading"><h2>Foreldre</h2></div>
+        <div className="section-heading"><h2>Andre voksne</h2></div>
         <div className="family-sharing-grid">
           <Card className="family-sharing-card">
-            <h3>Inviter forelder</h3>
-            <p>Lag en kode som en annen forelder kan bruke for å få tilgang til familien.</p>
-            <Button onClick={onInviteParent}><UserPlus size={16} /> Inviter forelder</Button>
-          </Card>
-          <Card className="family-sharing-card">
-            <h3>Bli med i en familie</h3>
-            <p>Har du fått en invitasjonskode? Bruk den for å bli med i familien.</p>
-            {joinBlockedReason && <p id="join-blocked-reason">{joinBlockedReason}</p>}
-            <Button variant="soft" disabled={accountActionPending || Boolean(joinBlockedReason)} aria-describedby={joinBlockedReason ? "join-blocked-reason" : undefined} onClick={onJoinFamily}>Jeg har en kode</Button>
+            <h3>Inviter en voksen</h3>
+            <p>Lag en kode som en annen voksen kan bruke for å få tilgang til familien.</p>
+            <Button onClick={onInviteParent}><UserPlus size={16} /> Inviter en voksen</Button>
           </Card>
         </div>
       </section>

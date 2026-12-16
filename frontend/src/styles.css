@@ -38,8 +38,8 @@ button:focus-visible, input:focus-visible, select:focus-visible { outline: 3px s
   position: sticky; top: 0; z-index: 20; backdrop-filter: blur(18px);
 }
 .brand { display: flex; align-items: center; gap: 10px; font-family: Manrope, sans-serif; font-weight: 800; font-size: 19px; letter-spacing: -.7px; color: var(--ink); }
-.brand-mark { width: 34px; height: 34px; border-radius: 12px; display: grid; place-items: center; color: white; background: var(--accent); }
-.brand-period { color: var(--accent); }
+.brand-mark { width: 40px; height: 40px; border-radius: 12px; object-fit: contain; background: white; }
+.login-logo { width: 112px; height: 112px; align-self: center; object-fit: contain; }
 .topbar-actions { display: flex; align-items: center; gap: 15px; }
 .sync-chip { border: 0; background: transparent; color: var(--muted); font-size: 11px; font-weight: 700; letter-spacing: .8px; display: inline-flex; gap: 7px; align-items: center; }
 .sync-chip { height: 38px; border: 1px solid var(--line); padding: 0 12px; border-radius: 12px; color: var(--accent); letter-spacing: 0; font-size: 12px; }
@@ -321,7 +321,7 @@ button:focus-visible, input:focus-visible, select:focus-visible { outline: 3px s
   .app { padding-bottom: calc(79px + env(safe-area-inset-bottom)); }
   .topbar { height: 61px; padding: 0 14px; }
   .brand { gap: 8px; font-size: 17px; }
-  .brand-mark { width: 31px; height: 31px; border-radius: 11px; }
+  .brand-mark { width: 36px; height: 36px; border-radius: 11px; }
   .topbar-actions { gap: 8px; }
   .sync-chip { min-height: 34px; height: 34px; padding: 0 9px; }
   .sync-chip span { display: none; }

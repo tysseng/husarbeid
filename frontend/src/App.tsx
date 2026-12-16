@@ -4,7 +4,6 @@ import {
   Check,
   Copy,
   History,
-  House,
   LogIn,
   LogOut,
   Pencil,
@@ -23,6 +22,7 @@ import {
   createChildAccount,
   createChildLoginLink,
   createParentInvite,
+  disconnectFromFamily,
   generateChoreImage,
   getAccountInfo,
   joinFamily,
@@ -494,6 +494,33 @@ function App() {
     }
   }
 
+  async function leaveCurrentFamily() {
+    if (!user || account?.role !== "parent" || !account.familyUid || account.familyUid === user.uid) return;
+    setAccountActionPending(true);
+    setCloudReady(false);
+    let disconnected = false;
+    try {
+      await disconnectFromFamily();
+      disconnected = true;
+      await user.getIdToken(true);
+      setAccount(await getAccountInfo(user));
+      setCloudError("");
+      setDialog(null);
+      setCloudReady(true);
+      notify("Du er koblet fra familien. Familiens data er beholdt.");
+    } catch (error: unknown) {
+      const message = error instanceof Error ? error.message : "Kunne ikke koble fra familien.";
+      if (disconnected) {
+        setCloudError(message);
+      } else {
+        setCloudReady(true);
+        notify(message);
+      }
+    } finally {
+      setAccountActionPending(false);
+    }
+  }
+
   async function copyParentInviteCode() {
     try {
       await navigator.clipboard.writeText(parentInviteCode);
@@ -582,9 +609,9 @@ function App() {
       }
       setParentProfileIsFirstLogin(false);
       setDialog(null);
-      notify("Foreldreprofilen er oppdatert.");
+      notify("Navnet ditt er oppdatert.");
     } catch (error: unknown) {
-      notify(error instanceof Error ? error.message : "Foreldreprofilen kunne ikke oppdateres.");
+      notify(error instanceof Error ? error.message : "Navnet ditt kunne ikke oppdateres.");
     }
   }
 
@@ -613,7 +640,7 @@ function App() {
       <div className="app">
         <main className="login-page">
           <Card className="login-card">
-            <span className="brand-mark"><House size={19} strokeWidth={2.5} /></span>
+            <img className="login-logo" src="./piggybank2.png" alt="" />
             <h1>Velkommen til Husvenn</h1>
             {!cloudEnabled ? (
               <p>Firebase er ikke konfigurert. Sett miljøvariablene for frontend og bygg appen på nytt.</p>
@@ -659,8 +686,8 @@ function App() {
     <div className={`app theme-${family.theme}`}>
       <header className="topbar">
         <div className="brand">
-          <span className="brand-mark"><House size={19} strokeWidth={2.5} /></span>
-          <span>husvenn<span className="brand-period">.</span></span>
+          <img className="brand-mark" src="./piggybank2.png" alt="" />
+          <span>husvenn</span>
         </div>
         <div className="topbar-actions">
           <button className="sync-chip" title={account?.role === "child" ? "Slå på pushvarsler om utbetaling" : "Slå på påminnelser"} onClick={() => {
@@ -743,6 +770,7 @@ function App() {
               setFamilyInviteCode("");
               setDialog("join-family");
             }}
+            onLeaveFamily={() => setDialog("leave-family")}
             onCreateChildAccount={(child) => {
               setAccountChildId(child.id);
               setChildName(child.name);
@@ -751,12 +779,11 @@ function App() {
               setDialog("child");
             }}
             accountActionPending={accountActionPending}
+            isInSharedFamily={Boolean(account?.familyUid && user?.uid && account.familyUid !== user.uid)}
             joinBlockedReason={
-              account?.familyUid && account.familyUid !== user?.uid
-                ? "Kontoen er allerede koblet til en familie. Frakobling er ikke tilgjengelig ennå."
-                : [family.children, family.chores, family.completions, family.routines, family.routineChecks].some((items) => items.length > 0)
-                  ? "Kontoen har allerede familiedata. Frakobling og sletting av familiedata er ikke tilgjengelig ennå."
-                  : undefined
+              [family.children, family.chores, family.completions, family.routines, family.routineChecks].some((items) => items.length > 0)
+                ? "Kontoen har allerede familiedata og kan ikke bli med i en annen familie."
+                : undefined
             }
           />
         ) : (
@@ -901,7 +928,7 @@ function App() {
         </Modal>
       )}
       {dialog === "parent-profile" && (
-        <Modal title={parentProfileIsFirstLogin ? "Velkommen til Husvenn" : "Rediger foreldreprofil"} onClose={closeParentProfile}>
+        <Modal title={parentProfileIsFirstLogin ? "Velkommen til Husvenn" : "Rediger navnet ditt"} onClose={closeParentProfile}>
           <form className="form-stack" onSubmit={(event) => void saveParentProfile(event)}>
             {parentProfileIsFirstLogin && <p>Hva skal familien kalle deg? Du kan endre navnet senere under Brukere.</p>}
             <label>Ditt navn<input required autoFocus maxLength={80} value={parentNameDraft} onChange={(event) => setParentNameDraft(event.target.value)} /></label>
@@ -923,9 +950,9 @@ function App() {
         </Modal>
       )}
       {dialog === "parent-invite" && (
-        <Modal title="Inviter en forelder" onClose={() => setDialog(null)}>
+        <Modal title="Inviter en voksen" onClose={() => setDialog(null)}>
           <div className="form-stack">
-            <p>Del koden med den andre forelderen. Den kan brukes én gang og utløper etter 7 dager.</p>
+            <p>Del koden med den andre voksne. Den kan brukes én gang og utløper etter 7 dager.</p>
             {parentInviteCode ? (
               <>
                 <label>Invitasjonskode<input readOnly value={parentInviteCode} /></label>
@@ -946,6 +973,18 @@ function App() {
             <label>Invitasjonskode<input required autoFocus value={familyInviteCode} onChange={(event) => setFamilyInviteCode(event.target.value)} /></label>
             <Button type="submit" className="full-button" disabled={accountActionPending}><UserPlus size={17} /> Bli med i familien</Button>
           </form>
+        </Modal>
+      )}
+      {dialog === "leave-family" && (
+        <Modal title="Koble fra familie" onClose={() => {
+          if (!accountActionPending) setDialog(null);
+        }}>
+          <div className="form-stack">
+            <p>Du mister tilgangen til denne familien. Familiens data blir ikke slettet, og de andre voksne beholder tilgangen.</p>
+            <Button className="full-button" disabled={accountActionPending} onClick={() => void leaveCurrentFamily()}>
+              <LogOut size={17} /> Koble fra familie
+            </Button>
+          </div>
         </Modal>
       )}
       {dialog === "theme" && (

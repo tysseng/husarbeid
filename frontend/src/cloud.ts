@@ -182,6 +182,10 @@ export async function joinFamily(code: string): Promise<void> {
   await request("/api/parent-invites/join", "POST", { code });
 }
 
+export async function disconnectFromFamily(): Promise<void> {
+  await request("/api/parent-family/leave", "POST");
+}
+
 export async function logoutChildSession(childId: string): Promise<void> {
   await request(`/api/children/${encodeURIComponent(childId)}/logout`, "POST");
 }

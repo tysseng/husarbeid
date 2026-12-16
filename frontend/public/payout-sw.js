@@ -11,7 +11,7 @@ self.addEventListener("push", (event) => {
   event.waitUntil(Promise.all([
     self.registration.showNotification(payload.data.title, {
       body: payload.data.body,
-      icon: new URL("icon.svg", self.registration.scope).href,
+      icon: new URL("icon-192.png", self.registration.scope).href,
     }),
     self.clients.matchAll({ type: "window", includeUncontrolled: true }).then((clients) => {
       for (const client of clients) client.postMessage({ type: "payout" });

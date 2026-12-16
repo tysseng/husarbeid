@@ -332,6 +332,33 @@ app.post("/api/parent-invites/join", requireParent, async (req, res, next) => {
   }
 });
 
+app.post("/api/parent-family/leave", requireParent, async (req, res, next) => {
+  const uid = req.uid;
+  const currentFamilyUid = getFamilyUid(req, res);
+  if (!uid || !currentFamilyUid) return;
+  if (currentFamilyUid === uid) {
+    res.status(409).json({ error: "Denne kontoen er ikke koblet til en annen familie." });
+    return;
+  }
+
+  try {
+    const auth = getAuth();
+    const user = await auth.getUser(uid);
+    if (user.customClaims?.familyUid !== currentFamilyUid) {
+      res.status(409).json({ error: "Familietilknytningen er allerede endret. Oppdater kontoen og prøv igjen." });
+      return;
+    }
+    await auth.setCustomUserClaims(uid, {
+      ...user.customClaims,
+      role: "parent",
+      familyUid: uid,
+    });
+    res.status(204).end();
+  } catch (error) {
+    next(error);
+  }
+});
+
 app.get("/api/state", requireFamilyAccess, async (req, res, next) => {
   const uid = getFamilyUid(req, res);
   if (!uid) return;

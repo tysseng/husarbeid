@@ -28,7 +28,7 @@ export const weekdays = [
 
 export type Role = "child" | "parent";
 export type View = Role | "admin" | "history";
-export type Dialog = "chore" | "routine" | "child" | "edit-child" | "child-login" | "parent-profile" | "theme" | "parent-invite" | "join-family" | null;
+export type Dialog = "chore" | "routine" | "child" | "edit-child" | "child-login" | "parent-profile" | "theme" | "parent-invite" | "join-family" | "leave-family" | null;
 export type ChoreForm = Omit<Chore, "id">;
 
 export function emptyChoreForm(): ChoreForm {
