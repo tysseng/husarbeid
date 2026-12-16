@@ -233,8 +233,9 @@ button:focus-visible, input:focus-visible, select:focus-visible { outline: 3px s
 .history-task-copy strong { font-size: 12px; overflow-wrap: anywhere; }
 .history-task-copy small { color: var(--muted); font-size: 10px; }
 .rejected-history-task .button { min-height: 35px; padding: 0 10px; font-size: 10px; white-space: nowrap; }
-.rejected-history-task { display: grid; grid-template-columns: 34px minmax(0, 1fr) auto; gap: 12px; padding: 10px 12px; }
+.rejected-history-task { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; gap: 12px; padding: 10px 12px; }
 .rejected-history-task .history-task-copy strong { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.rejected-history-task .history-task-copy small { overflow-wrap: anywhere; }
 .rejected-history-task .button { min-height: 34px; padding: 0 9px; }
 .payout-history-card { overflow: hidden; }
 .payout-history-card summary { min-height: 68px; padding: 12px 15px; display: flex; align-items: center; gap: 11px; cursor: pointer; list-style: none; }
@@ -386,8 +387,7 @@ button:focus-visible, input:focus-visible, select:focus-visible { outline: 3px s
   .activity-heading-actions > svg { width: 17px; height: 17px; }
   .history-task { gap: 8px; padding: 10px; }
   .history-task-copy small { font-size: 9px; }
-  .rejected-history-task { grid-template-columns: 34px minmax(0, 1fr) auto; flex-wrap: nowrap; gap: 10px; padding: 9px; }
-  .rejected-history-task .history-task-copy { flex-basis: auto; }
+  .rejected-history-task { gap: 10px; padding: 9px; }
   .rejected-history-task .button { margin-left: 0; padding: 0 7px; font-size: 9px; }
   .parent-profile-row { padding: 10px; }
   .parent-profile-row .button { min-height: 35px; padding: 0 9px; font-size: 10px; }
