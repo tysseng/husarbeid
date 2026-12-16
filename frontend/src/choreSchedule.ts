@@ -22,11 +22,14 @@ function completionDate(completion: Completion): string {
 }
 
 export function getRecurrenceWindow(chore: Chore, today: string): RecurrenceWindow | undefined {
-  if (!chore.repeatEveryWeeks || !chore.dueWeekday || !chore.recurrenceStartDate) return undefined;
+  if ((!chore.repeatEveryDays && (!chore.repeatEveryWeeks || !chore.dueWeekday)) || !chore.recurrenceStartDate) return undefined;
 
   const start = dayNumber(chore.recurrenceStartDate);
   const current = dayNumber(today);
   if (start === undefined || current === undefined || current < start) return undefined;
+
+  if (chore.repeatEveryDays) return { startDate: today, dueDate: today };
+  if (!chore.repeatEveryWeeks || !chore.dueWeekday) return undefined;
 
   const startWeekday = new Date(start * 86_400_000).getUTCDay() || 7;
   const firstDue = start + (chore.dueWeekday - startWeekday + 7) % 7;
@@ -48,14 +51,19 @@ export function isChoreAvailable(
   if (chore.assignedChildIds?.length && childId && !chore.assignedChildIds.includes(childId)) {
     return false;
   }
+  const day = dayNumber(today);
+  if (day === undefined || (chore.availableWeekdays && !chore.availableWeekdays.includes(new Date(day * 86_400_000).getUTCDay() || 7))) {
+    return false;
+  }
+  const recurring = Boolean(chore.repeatEveryDays || chore.repeatEveryWeeks);
   const matchingCompletions = completions.filter(
     (completion) =>
       completion.status !== "rejected"
       && completion.childId === childId
       && completion.choreId === chore.id
-      && (Boolean(chore.repeatEveryWeeks) || completion.completedAt >= periodStartedAt),
+      && (recurring || completion.completedAt >= periodStartedAt),
   );
-  if (chore.repeatEveryWeeks) {
+  if (recurring) {
     const window = getRecurrenceWindow(chore, today);
     if (!window || (chore.onlyOnDueDay && window.dueDate !== today)) return false;
     const alreadyDone = matchingCompletions.some((completion) => {
@@ -70,6 +78,7 @@ export function isChoreAvailable(
 }
 
 export function recurrenceLabel(chore: Chore): string | undefined {
+  if (chore.repeatEveryDays) return "Hver dag";
   if (!chore.repeatEveryWeeks) return undefined;
   if (chore.repeatEveryWeeks === 1) return "Hver uke";
   if (chore.repeatEveryWeeks === 2) return "Annenhver uke";

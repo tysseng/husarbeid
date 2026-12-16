@@ -159,7 +159,7 @@ export function ChildView({
 
           <section className="section-block">
             <div className="section-heading">
-              <div><span className="eyebrow">En god start og slutt på dagen</span><h1>Basisoppgaver</h1></div>
+              <div><span className="eyebrow">En god start og slutt på dagen</span><h1>Ting du må huske</h1></div>
               <span className="count-badge">{doneRoutineIds.size}/{todayRoutines.length}</span>
             </div>
             <div className="routine-progress">
@@ -183,7 +183,7 @@ export function ChildView({
             </div>
             <div className="chore-list">
               {availableChores.filter((chore) => chore.schedule !== "always").length ? availableChores.filter((chore) => chore.schedule !== "always").map((chore) => (
-                <ChoreCard key={chore.id} chore={chore} childId={child.id} disabled={isFutureDate} onComplete={onComplete} onCelebrate={celebrate} onError={onError} />
+                <ChoreCard key={chore.id} chore={chore} childId={child.id} selectedDate={selectedDate} disabled={isFutureDate} onComplete={onComplete} onCelebrate={celebrate} onError={onError} />
               )) : <EmptyState icon="🎉" title="Alt er gjort!" detail="Du er helt rå. Kom tilbake litt senere." />}
             </div>
             {availableChores.some((chore) => chore.schedule === "always") && (
@@ -191,7 +191,7 @@ export function ChildView({
                 <div className="section-heading"><div><span className="eyebrow">Når du vil</span><h2>Oppgaver som alltid kan gjøres</h2></div></div>
                 <div className="chore-list">
                   {availableChores.filter((chore) => chore.schedule === "always").map((chore) => (
-                    <ChoreCard key={chore.id} chore={chore} childId={child.id} disabled={isFutureDate} onComplete={onComplete} onCelebrate={celebrate} onError={onError} />
+                    <ChoreCard key={chore.id} chore={chore} childId={child.id} selectedDate={selectedDate} disabled={isFutureDate} onComplete={onComplete} onCelebrate={celebrate} onError={onError} />
                   ))}
                 </div>
               </div>
@@ -245,6 +245,7 @@ function ConfettiBurst({ x, y }: { x: number; y: number }) {
 function ChoreCard({
   chore,
   childId,
+  selectedDate,
   disabled,
   onComplete,
   onCelebrate,
@@ -252,14 +253,15 @@ function ChoreCard({
 }: {
   chore: Chore;
   childId: string;
+  selectedDate: string;
   disabled: boolean;
   onComplete: (chore: Chore, photoUrl?: string, completionId?: string) => void;
   onCelebrate: (target: HTMLElement) => void;
   onError: (message: string) => void;
 }) {
   const recurrence = recurrenceLabel(chore);
-  const dueDate = chore.repeatEveryWeeks
-    ? getRecurrenceWindow(chore, dateKey())?.dueDate
+  const dueDate = chore.repeatEveryDays || chore.repeatEveryWeeks
+    ? getRecurrenceWindow(chore, selectedDate)?.dueDate
     : chore.dueDate;
   return (
     <Card className="chore-card">
@@ -290,7 +292,7 @@ function ChoreCard({
           <Button className="done-button" disabled={disabled} onClick={(event) => {
             onComplete(chore);
             onCelebrate(event.currentTarget);
-          }}><Check size={16} /> Jeg har gjort den!</Button>
+          }}><Check size={16} /> Jeg har gjort det!</Button>
         )}
       </div>
     </Card>

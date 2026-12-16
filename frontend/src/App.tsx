@@ -212,7 +212,7 @@ function App() {
       return;
     }
     if (!isChoreAvailable(chore, selectedChild.id, family.completions, selectedDate, family.periodStartedAt)) {
-      notify(chore.onlyOnDueDay ? "Denne oppgaven kan bare gjøres på fristdagen." : "Denne oppgaven er allerede gjort i denne perioden.");
+      notify("Denne oppgaven er ikke tilgjengelig på den valgte dagen.");
       return;
     }
     const completedAt = dateFromKey(selectedDate);
@@ -277,12 +277,16 @@ function App() {
   function saveChore(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (!choreForm.title.trim()) return;
+    if (choreForm.availableWeekdays?.length === 0 || (choreForm.repeatEveryWeeks && choreForm.onlyOnDueDay && choreForm.availableWeekdays && choreForm.dueWeekday && !choreForm.availableWeekdays.includes(choreForm.dueWeekday))) {
+      notify("Velg gyldige dager for oppgaven.");
+      return;
+    }
     const choreId = editingChoreId ?? crypto.randomUUID();
     const savedChore: Chore = {
       ...choreForm,
       id: choreId,
       title: choreForm.title.trim(),
-      ...(choreForm.repeatEveryWeeks
+      ...(choreForm.repeatEveryDays || choreForm.repeatEveryWeeks
         ? { recurrenceStartDate: choreForm.recurrenceStartDate ?? dateKey() }
         : { dueWeekday: undefined, onlyOnDueDay: false, recurrenceStartDate: undefined }),
     };
@@ -710,17 +714,34 @@ function App() {
             <label>En liten beskrivelse <span className="optional">(valgfritt)</span><input value={choreForm.description} onChange={(event) => setChoreForm({ ...choreForm, description: event.target.value })} placeholder="Slik vet barna hva de skal gjøre" /></label>
             <div className="form-row">
               <label>Belønning (kr)<input type="number" min="0" step="1" value={choreForm.price} onChange={(event) => setChoreForm({ ...choreForm, price: Number(event.target.value) })} /></label>
-              {!choreForm.repeatEveryWeeks && <label>Frist <span className="optional">(valgfritt)</span><input type="date" value={choreForm.dueDate} onChange={(event) => setChoreForm({ ...choreForm, dueDate: event.target.value })} /></label>}
+              {!choreForm.repeatEveryDays && !choreForm.repeatEveryWeeks && <label>Frist <span className="optional">(valgfritt)</span><input type="date" value={choreForm.dueDate} onChange={(event) => setChoreForm({ ...choreForm, dueDate: event.target.value })} /></label>}
             </div>
-            <label className="toggle-row"><input type="checkbox" checked={Boolean(choreForm.repeatEveryWeeks)} onChange={(event) => setChoreForm({ ...choreForm, repeatEveryWeeks: event.target.checked ? 1 : undefined, dueDate: "" })} /><span>Repeterende oppgave<small>Velg hvor ofte oppgaven skal komme tilbake</small></span></label>
-            {choreForm.repeatEveryWeeks && (
+            <label className="toggle-row"><input type="checkbox" checked={Boolean(choreForm.repeatEveryDays || choreForm.repeatEveryWeeks)} onChange={(event) => setChoreForm({ ...choreForm, repeatEveryDays: undefined, repeatEveryWeeks: event.target.checked ? 1 : undefined, dueWeekday: choreForm.dueWeekday ?? (new Date().getDay() || 7), dueDate: "" })} /><span>Repeterende oppgave<small>Velg hvor ofte oppgaven skal komme tilbake</small></span></label>
+            {(choreForm.repeatEveryDays || choreForm.repeatEveryWeeks) && (
               <>
                 <div className="form-row">
-                  <label>Periodisitet<select value={choreForm.repeatEveryWeeks} onChange={(event) => setChoreForm({ ...choreForm, repeatEveryWeeks: Number(event.target.value) })}><option value={1}>Hver uke</option><option value={2}>Annenhver uke</option><option value={4}>Hver 4. uke</option></select></label>
-                  <label>Fristdag<select value={choreForm.dueWeekday} onChange={(event) => setChoreForm({ ...choreForm, dueWeekday: Number(event.target.value) })}>{weekdays.map((day) => <option key={day.id} value={day.id}>{day.name}</option>)}</select></label>
+                  <label>Periodisitet<select value={choreForm.repeatEveryDays ? "daily" : String(choreForm.repeatEveryWeeks)} onChange={(event) => setChoreForm({ ...choreForm, repeatEveryDays: event.target.value === "daily" ? 1 : undefined, repeatEveryWeeks: event.target.value === "daily" ? undefined : Number(event.target.value), dueWeekday: choreForm.dueWeekday ?? (new Date().getDay() || 7), onlyOnDueDay: event.target.value === "daily" ? false : choreForm.onlyOnDueDay })}><option value="daily">Hver dag</option><option value="1">Hver uke</option><option value="2">Annenhver uke</option><option value="4">Hver 4. uke</option></select></label>
+                  {choreForm.repeatEveryWeeks && <label>Fristdag<select value={choreForm.dueWeekday} onChange={(event) => setChoreForm({ ...choreForm, dueWeekday: Number(event.target.value) })}>{weekdays.map((day) => <option key={day.id} value={day.id}>{day.name}</option>)}</select></label>}
                 </div>
-                <label className="toggle-row"><input type="checkbox" checked={Boolean(choreForm.onlyOnDueDay)} onChange={(event) => setChoreForm({ ...choreForm, onlyOnDueDay: event.target.checked })} /><span>Kan bare gjøres på fristdagen<small>Skjul oppgaven de andre dagene</small></span></label>
+                {choreForm.repeatEveryWeeks && <label className="toggle-row"><input type="checkbox" checked={Boolean(choreForm.onlyOnDueDay)} onChange={(event) => setChoreForm({ ...choreForm, onlyOnDueDay: event.target.checked })} /><span>Kan bare gjøres på fristdagen<small>Skjul oppgaven de andre dagene</small></span></label>}
               </>
+            )}
+            <fieldset className="child-access">
+              <legend>Tilgjengelig på disse dagene</legend>
+              {weekdays.map((day) => (
+                <label className="access-option" key={day.id}>
+                  <input type="checkbox" checked={choreForm.availableWeekdays?.includes(day.id) ?? true} onChange={(event) => {
+                    const current = choreForm.availableWeekdays ?? weekdays.map((item) => item.id);
+                    const next = event.target.checked ? [...current, day.id].sort((a, b) => a - b) : current.filter((id) => id !== day.id);
+                    setChoreForm({ ...choreForm, availableWeekdays: next.length === weekdays.length ? undefined : next });
+                  }} />
+                  <span>{day.name}</span>
+                </label>
+              ))}
+            </fieldset>
+            {choreForm.availableWeekdays?.length === 0 && <small>Velg minst én dag.</small>}
+            {choreForm.repeatEveryWeeks && choreForm.onlyOnDueDay && choreForm.availableWeekdays && choreForm.dueWeekday && !choreForm.availableWeekdays.includes(choreForm.dueWeekday) && (
+              <small>Fristdagen må være valgt blant de tilgjengelige dagene når oppgaven bare kan gjøres på fristdagen.</small>
             )}
             <label className="toggle-row"><input type="checkbox" checked={choreForm.repeatable} onChange={(event) => setChoreForm({ ...choreForm, repeatable: event.target.checked })} /><span>Kan gjøres flere ganger i perioden<small>F.eks. tømme søppel flere ganger før neste frist</small></span></label>
             <label className="toggle-row"><input type="checkbox" checked={Boolean(choreForm.requiresPhoto)} onChange={(event) => setChoreForm({ ...choreForm, requiresPhoto: event.target.checked })} /><span>Bildedokumentasjon kreves<small>Barnet må legge ved et bilde ved utføring</small></span></label>
@@ -743,7 +764,7 @@ function App() {
                 </label>
               ))}
             </fieldset>
-            <Button type="submit" className="full-button">
+            <Button type="submit" className="full-button" disabled={choreForm.availableWeekdays?.length === 0 || Boolean(choreForm.repeatEveryWeeks && choreForm.onlyOnDueDay && choreForm.availableWeekdays && choreForm.dueWeekday && !choreForm.availableWeekdays.includes(choreForm.dueWeekday))}>
               {editingChoreId ? <Pencil size={17} /> : <Plus size={18} />}
               {editingChoreId ? "Lagre endringer" : "Legg til oppgave"}
             </Button>

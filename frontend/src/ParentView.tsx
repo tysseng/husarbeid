@@ -180,7 +180,7 @@ export function ParentView({
               {activeChores.map((chore) => (
                 <Card className="manage-chore" key={chore.id}>
                   <span className="manage-chore-icon">{chore.icon}</span>
-                  <div><strong>{chore.title}</strong><small>{recurrenceLabel(chore) ?? (chore.repeatable ? "Kan gjentas" : "Én gang per periode")}{chore.repeatEveryWeeks && chore.dueWeekday ? ` · Frist ${weekdays.find((day) => day.id === chore.dueWeekday)?.name.toLowerCase()}` : chore.dueDate ? ` · Frist ${chore.dueDate}` : ""}{chore.onlyOnDueDay ? " · Kun fristdagen" : ""}</small></div>
+                  <div><strong>{chore.title}</strong><small>{recurrenceLabel(chore) ?? (chore.repeatable ? "Kan gjentas" : "Én gang per periode")}{chore.repeatEveryWeeks && chore.dueWeekday ? ` · Frist ${weekdays.find((day) => day.id === chore.dueWeekday)?.name.toLowerCase()}` : chore.dueDate ? ` · Frist ${chore.dueDate}` : ""}{chore.onlyOnDueDay ? " · Kun fristdagen" : ""}{chore.availableWeekdays && chore.availableWeekdays.length < weekdays.length ? ` · ${weekdays.filter((day) => chore.availableWeekdays?.includes(day.id)).map((day) => day.short).join(" · ")}` : ""}</small></div>
                   <span className="price-tag">{formatMoney(chore.price)}</span>
                   <button className="icon-button" aria-label={`Rediger ${chore.title}`} onClick={() => onEditChore(chore)}><Pencil size={16} /></button>
                   <button className="icon-button danger-icon" aria-label={`Slett ${chore.title}`} onClick={() => onDeleteChore(chore.id)}><Trash2 size={17} /></button>

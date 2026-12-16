@@ -17,10 +17,12 @@ export interface Chore {
   price: number;
   repeatable: boolean;
   dueDate?: string;
+  repeatEveryDays?: 1;
   repeatEveryWeeks?: number;
   dueWeekday?: number;
   onlyOnDueDay?: boolean;
   recurrenceStartDate?: string;
+  availableWeekdays?: number[];
   icon: string;
   aiImageUrl?: string;
   requiresPhoto?: boolean;
